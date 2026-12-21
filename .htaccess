@@ -1,6 +1,12 @@
-# Hostinger (Apache/LiteSpeed): links curtos do GVV abrem o app
+# Hostinger (Apache/LiteSpeed): qualquer link curto (/ficha, /mapa, /adm...) abre o app
+Options -MultiViews
 RewriteEngine On
-RewriteRule ^(mapa|participar|servir|ficha|lider|supervisor|adm)/?$ /index.html [L]
+RewriteBase /
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ index.html [L]
+# Se o servidor ignorar o RewriteRule, o 404 tambem abre o app
+ErrorDocument 404 /index.html
 # sw.js e index.html sempre atualizados
 <FilesMatch "^(sw\.js|index\.html)$">
   Header set Cache-Control "no-cache"
