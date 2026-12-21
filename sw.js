@@ -6,7 +6,7 @@
    • Supabase    → nunca cacheia (dado precisa ser fresco); offline vira erro
                    tratado pela fila do app.
 */
-const VERSION = "gvv-v24";
+const VERSION = "gvv-v25";
 const SHELL = `${VERSION}-shell`;
 const ASSETS = `${VERSION}-assets`;
 
@@ -24,7 +24,7 @@ const CDN = [
   "https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.css",
   "https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.1.1/leaflet-maplibre-gl.js",
 ];
-const LOCAL = ["/", "/index.html", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/map-style.json"];
+const LOCAL = ["/", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/map-style.json"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil((async () => {

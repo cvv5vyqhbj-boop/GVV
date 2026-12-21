@@ -22,7 +22,12 @@ Fontes: Arlen → Anton (web), Helvetica Now Display → Inter Tight (web).
 - **Banco de membros** — busca por nome/CPF/celular, abre e edita a ficha, imprime, exporta planilha.
   Precisa rodar uma vez `supabase/membros-ficha-2026-12-21.sql` no SQL Editor.
 
-## Deploy (Netlify)
+## Deploy (Hostinger)
+Subir os arquivos em `public_html`. O app fica em `app.html`; o `index.php` entrega ele e troca a prévia do link
+(WhatsApp) conforme o domínio: `gvvadveccuritiba.online` = GVV; `cadastroadveccuritiba.site` (ou qualquer outro) =
+"Cadastro de membros" (`og-cadastro.png`) e o site mostra só a ficha de membro. Não deixar `index.html` no servidor.
+
+## Deploy antigo (Netlify)
 Sem build. Publica a pasta inteira (`netlify.toml` → `publish = "."`).
 1. Netlify → Add new site → Deploy manually → arrastar esta pasta `gvv-sistema`.
    (ou criar repositório próprio no GitHub e ligar no Netlify).
