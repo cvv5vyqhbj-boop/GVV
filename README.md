@@ -6,6 +6,7 @@ Sistema separado, só da rede de GVVs, com **banco próprio**: Supabase `ctchnss
 ## Área pública (sem login)
 - `/` — tela inicial: **Quero fazer parte de um GVV**, **Ver GVVs perto de mim**, **Login supervisor**, e **Login ADM** (pequeno, canto direito).
 - `/participar` — formulário "Faça parte de um GVV" (nome, telefone, idade, estado civil, sexo, membro, endereço/CEP, número).
+- `/ficha` — Ficha de Recepção de Membro (recadastramento). CEP preenche o endereço sozinho.
 - `/mapa` — só o mapa. Busca por CEP ou "Perto de mim" (GPS). Mostra GVVs mais próximos com distância.
   Localização aproximada (~150 m), sem endereço nem anfitrião.
 
@@ -17,6 +18,9 @@ Fontes: Arlen → Anton (web), Helvetica Now Display → Inter Tight (web).
 - **Mapa · visão geral** — todos os GVVs ativos no mapa.
 - **Interessados** — quem preencheu o formulário: WhatsApp, etapa, encaminhar para um GVV, copiar links.
 - **Meu GVV** — visão do membro/líder sobre o próprio GVV.
+- **Fichas a aprovar** — fichas enviadas em `/ficha`: A aprovar · Aprovadas · Recusadas. Aprovar grava no banco (mesmo CPF = atualiza).
+- **Banco de membros** — busca por nome/CPF/celular, abre e edita a ficha, imprime, exporta planilha.
+  Precisa rodar uma vez `supabase/membros-ficha-2026-12-21.sql` no SQL Editor.
 
 ## Deploy (Netlify)
 Sem build. Publica a pasta inteira (`netlify.toml` → `publish = "."`).

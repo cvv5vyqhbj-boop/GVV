@@ -1330,6 +1330,7 @@
     PERMISSIONS.super_admin.push("acessos"); PERMISSIONS.pastor.push("acessos");
     ["super_admin","pastor","secretaria","administrativo","coordenador","lider"].forEach((r) => PERMISSIONS[r]?.push("membrosgvv"));
     ["super_admin","pastor","secretaria","administrativo","coordenador","lider","membro"].forEach((r) => PERMISSIONS[r]?.push("calendario"));
+    ["super_admin","pastor","secretaria","administrativo"].forEach((r) => PERMISSIONS[r]?.push("fichas", "bancomembros"));
     const can = (role, mod) => (PERMISSIONS[role] || []).includes(mod);
     const isMember = (role) => role === "membro";
 
@@ -2086,7 +2087,7 @@
         const path = location.pathname.replace(/\/+$/, "").split("/").pop();
         const q = new URLSearchParams(location.search).get("p");
         const k = (q || path || "").toLowerCase();
-        return ["mapa", "participar", "servir", "lider", "supervisor", "adm"].includes(k) ? k : "";
+        return ["mapa", "participar", "servir", "ficha", "lider", "supervisor", "adm"].includes(k) ? k : "";
       } catch (e) { return ""; }
     };
     /* Quem quer participar de um GVV preenche o formulário da Jotiva. */
@@ -2134,6 +2135,10 @@
             <button type="button" className="gvv-choice ghost" onClick={() => gvvNavigate("servir")}>
               <span className="gvv-display">Quero ser líder ou anfitrião GVV</span>
               <small>Inscrição para servir</small>
+            </button>
+            <button type="button" className="gvv-choice ghost" onClick={() => gvvNavigate("ficha")}>
+              <span className="gvv-display">Ficha de membro</span>
+              <small>Recadastramento de membros da igreja</small>
             </button>
           </div>
         </main>
@@ -2638,6 +2643,7 @@
       if (r === "mapa") return <GvvPublicMap />;
       if (r === "participar") { location.replace(GVV_JOIN_URL); return null; }
       if (r === "servir") return <GvvCandidateForm />;
+      if (r === "ficha") return <ChurchMemberForm />;
       if (r === "lider") return <GvvLeaderLogin />;
       if (r === "supervisor") return <LoginView kind="supervisor" />;
       if (r === "adm") return <LoginView kind="adm" />;
@@ -13693,6 +13699,431 @@
       );
     };
 
+    /* ===================== FICHA DE RECEPÇÃO DE MEMBRO =====================
+       /ficha (público) → church_member_forms (pendente) → ADM aprova → church_members.
+       Mesmo CPF já no banco = ficha de atualização; aprovar atualiza o cadastro. */
+    const CM_EDUCATION = ["Fundamental incompleto", "Fundamental completo", "Médio incompleto", "Médio completo", "Técnico", "Superior incompleto", "Superior completo", "Pós-graduação", "Mestrado", "Doutorado"];
+    const CM_MARITAL = ["Solteiro(a)", "Casado(a)", "União estável", "Divorciado(a)", "Viúvo(a)"];
+    const CM_BLOOD = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", "Não sei"];
+    const CM_UF = ["AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"];
+    const cmCpfMask = (v) => { const d = String(v || "").replace(/\D/g, "").slice(0, 11); return d.replace(/^(\d{3})(\d)/, "$1.$2").replace(/^(\d{3})\.(\d{3})(\d)/, "$1.$2.$3").replace(/\.(\d{3})(\d)/, ".$1-$2"); };
+    const cmCepMask = (v) => { const d = String(v || "").replace(/\D/g, "").slice(0, 8); return d.length > 5 ? d.slice(0, 5) + "-" + d.slice(5) : d; };
+    const cmCpfValid = (v) => {
+      const d = String(v || "").replace(/\D/g, "");
+      if (d.length !== 11 || /^(\d)\1+$/.test(d)) return false;
+      const dig = (n) => { let s = 0; for (let i = 0; i < n; i++) s += +d[i] * (n + 1 - i); const r = (s * 10) % 11; return r === 10 ? 0 : r; };
+      return dig(9) === +d[9] && dig(10) === +d[10];
+    };
+    const cmAge = (iso) => { const d = parseDate(iso); if (!d) return null; const n = new Date(); let a = n.getFullYear() - d.getFullYear(); if (n.getMonth() < d.getMonth() || (n.getMonth() === d.getMonth() && n.getDate() < d.getDate())) a--; return a; };
+    const cmMarried = (f) => /casad|união/i.test(f.marital_status || "");
+    const cmMinor = (f) => { const a = cmAge(f.birth_date); return a != null && a < 18; };
+    /* Campos da ficha (mesma ordem do papel). yesno guarda "Sim"/"Não" na tela e true/false no banco. */
+    const CM_SECTIONS = [
+      { title: "Informações", fields: [
+        { k: "full_name", label: "Nome completo", span: true, req: true },
+        { k: "rg", label: "RG" }, { k: "rg_issuer", label: "Órgão emissor", ph: "Ex.: SSP/PR" },
+        { k: "rg_date", label: "Data de emissão", type: "date" }, { k: "cpf", label: "CPF", type: "cpf", req: true },
+        { k: "email", label: "E-mail", type: "email" }, { k: "birth_date", label: "Data de nascimento", type: "date", req: true },
+        { k: "sex", label: "Sexo", type: "radio", options: ["Masculino", "Feminino"], req: true },
+        { k: "blood_type", label: "Tipo sanguíneo", type: "select", options: CM_BLOOD },
+        { k: "organ_donor", label: "Doador de órgãos", type: "yesno" },
+        { k: "father_name", label: "Nome do pai", span: true }, { k: "mother_name", label: "Nome da mãe", span: true },
+        { k: "education", label: "Escolaridade", type: "select", options: CM_EDUCATION }, { k: "profession", label: "Profissão" },
+        { k: "marital_status", label: "Estado civil", type: "select", options: CM_MARITAL, req: true },
+        { k: "wedding_date", label: "Data do casamento", type: "date", when: cmMarried },
+        { k: "spouse_name", label: "Nome do cônjuge", span: true, when: cmMarried },
+        { k: "spouse_member", label: "Cônjuge é membro?", type: "yesno", when: cmMarried },
+      ]},
+      { title: "Endereço", fields: [
+        { k: "cep", label: "CEP", type: "cep", req: true }, { k: "street", label: "Logradouro", req: true },
+        { k: "number", label: "Número", req: true }, { k: "complement", label: "Complemento", ph: "Apto, bloco, casa…" },
+        { k: "neighborhood", label: "Bairro" }, { k: "city", label: "Cidade", req: true },
+        { k: "uf", label: "UF", type: "select", options: CM_UF },
+        { k: "phone", label: "Telefone", type: "phone" }, { k: "mobile", label: "Celular (WhatsApp)", type: "phone", req: true },
+      ]},
+      { title: "Vida na igreja", fields: [
+        { k: "baptism_date", label: "Data do batismo", type: "date" },
+        { k: "received_date", label: "Data de recebimento", type: "date", hint: "Quando foi recebido(a) como membro" },
+        { k: "origin_church", label: "Igreja de origem", span: true },
+        { k: "guardian_name", label: "Responsável (menor de idade)", span: true, when: cmMinor, req: true, hint: "Nome completo do pai, mãe ou responsável que autoriza" },
+        { k: "notes", label: "Observações", type: "textarea", span: true },
+      ]},
+    ];
+    const CM_ALL = CM_SECTIONS.flatMap((s) => s.fields);
+    const CM_BOOL = ["organ_donor", "spouse_member"];
+    const cmEmpty = () => Object.fromEntries(CM_ALL.map((x) => [x.k, x.k === "uf" ? "PR" : ""]));
+    /* banco/jsonb → tela */
+    const cmFromRow = (r) => {
+      const f = cmEmpty();
+      CM_ALL.forEach(({ k, type }) => {
+        let v = r?.[k];
+        if (CM_BOOL.includes(k)) v = v === true || v === "true" ? "Sim" : v === false || v === "false" ? "Não" : "";
+        else if (type === "cpf") v = cmCpfMask(v);
+        else if (type === "date") v = v ? String(v).slice(0, 10) : "";
+        f[k] = v == null ? "" : String(v);
+      });
+      return f;
+    };
+    /* tela → payload (limpa campos que não se aplicam) */
+    const cmToPayload = (f) => {
+      const p = {};
+      CM_ALL.forEach(({ k, when }) => {
+        let v = when && !when(f) ? "" : String(f[k] ?? "").trim();
+        if (CM_BOOL.includes(k)) v = v === "Sim" ? true : v === "Não" ? false : null;
+        if (k === "cpf") v = v.replace(/\D/g, "");
+        if (k === "email") v = v.toLowerCase();
+        p[k] = v;
+      });
+      return p;
+    };
+    const cmDisplay = (f, x) => {
+      const v = f[x.k];
+      if (!v) return "";
+      if (x.type === "date") return fmtDate(v);
+      return v;
+    };
+    const cmValidate = (f) => {
+      if (f.full_name.trim().split(/\s+/).length < 2) return "Escreva o nome completo.";
+      if (!cmCpfValid(f.cpf)) return "Confira o CPF.";
+      if (!f.birth_date) return "Informe a data de nascimento.";
+      if (!f.sex) return "Marque o sexo.";
+      if (!f.marital_status) return "Escolha o estado civil.";
+      if (f.cep.replace(/\D/g, "").length !== 8) return "Informe o CEP.";
+      if (!f.street.trim() || !f.number.trim() || !f.city.trim()) return "Complete o endereço (logradouro, número e cidade).";
+      if (f.mobile.replace(/\D/g, "").length < 10) return "Celular com DDD, por favor.";
+      if (f.email && !/^\S+@\S+\.\S+$/.test(f.email)) return "Confira o e-mail.";
+      if (cmMinor(f) && f.guardian_name.trim().split(/\s+/).length < 2) return "Menor de idade: escreva o nome completo do responsável.";
+      return "";
+    };
+    /* CEP → logradouro, bairro, cidade, UF (ViaCEP) */
+    const cmFetchCep = async (raw) => {
+      const d = String(raw || "").replace(/\D/g, ""); if (d.length !== 8) return null;
+      try { const c = await fetch(`https://viacep.com.br/ws/${d}/json/`).then((r) => r.json()); return c && !c.erro ? c : null; } catch (e) { return null; }
+    };
+    const useCmForm = (init) => {
+      const [f, setF] = useState(init);
+      const [cepMsg, setCepMsg] = useState("");
+      const set = (k) => (v) => {
+        if (k === "cpf") v = cmCpfMask(v);
+        if (k === "cep") v = cmCepMask(v);
+        if (k === "phone" || k === "mobile") v = gvvPhoneMask(v);
+        setF((s) => ({ ...s, [k]: v }));
+        if (k === "cep" && v.replace(/\D/g, "").length === 8) {
+          setCepMsg("Buscando endereço…");
+          cmFetchCep(v).then((c) => {
+            if (!c) { setCepMsg("CEP não encontrado. Preencha o endereço."); return; }
+            setCepMsg("");
+            setF((s) => ({ ...s, street: c.logradouro || s.street, neighborhood: c.bairro || s.neighborhood, city: c.localidade || s.city, uf: c.uf || s.uf, complement: s.complement || c.complemento || "" }));
+          });
+        }
+      };
+      return { f, setF, set, cepMsg };
+    };
+
+    /* Campos — variant "public" (visual GVV) ou "admin" (painel). prev = cadastro atual, mostra o que mudou. */
+    const CmFields = ({ f, set, variant = "admin", cepMsg, prev }) => {
+      const pub = variant === "public";
+      const input = (x) => {
+        const v = f[x.k] ?? "";
+        const common = { value: v, onChange: (e) => set(x.k)(e.target.value), placeholder: x.ph || (x.type === "cpf" ? "000.000.000-00" : x.type === "cep" ? "00000-000" : x.type === "phone" ? "(41) 99999-9999" : "") };
+        const cls = pub ? "gvv-input" : inputCls;
+        if (x.type === "radio" || x.type === "yesno") {
+          const opts = (x.options || ["Sim", "Não"]).map((o) => [o, o]);
+          if (pub) return <GvvChecks name={"cm-" + x.k} options={opts} value={v} onChange={set(x.k)} />;
+          return <div className="flex gap-1.5 flex-wrap">{opts.map(([o]) => <button type="button" key={o} onClick={() => set(x.k)(v === o ? "" : o)} className={`px-3 h-10 rounded-lg border text-[14px] font-semibold ${v === o ? "btn-primary" : "hairline txt-soft"}`}>{o}</button>)}</div>;
+        }
+        if (x.type === "select") return <select className={cls} value={v} onChange={(e) => set(x.k)(e.target.value)}><option value="">Selecione…</option>{x.options.map((o) => <option key={o} value={o}>{o}</option>)}</select>;
+        if (x.type === "textarea") return <textarea className={cls + (pub ? " gvv-textarea" : "")} rows={3} {...common} />;
+        const type = x.type === "date" ? "date" : x.type === "email" ? "email" : "text";
+        const mode = ["cpf", "cep", "phone"].includes(x.type) ? "numeric" : undefined;
+        return <input className={cls} type={type} inputMode={mode} {...common} autoComplete={x.type === "email" ? "email" : "off"} />;
+      };
+      return (
+        <>
+          {CM_SECTIONS.map((s, i) => (
+            <section key={s.title} className={pub ? "gvv-sec" : "mb-5"}>
+              {pub ? <h2 className="gvv-sec-title"><span>{i + 1}</span> {s.title}</h2>
+                   : <h4 className="text-[12px] font-bold uppercase tracking-wide txt-muted mb-2.5">{s.title}</h4>}
+              <div className={pub ? "gvv-grid2" : "grid sm:grid-cols-2 gap-3"}>
+                {s.fields.filter((x) => !x.when || x.when(f)).map((x, j) => {
+                  const before = prev ? cmDisplay(prev, x) : null;
+                  const changed = prev && before !== cmDisplay(f, x);
+                  const label = x.label + (x.req ? " *" : "");
+                  return pub ? (
+                    <div key={x.k} className={`gvv-field ${x.span ? "span" : ""}`}>
+                      <span className={`gvv-tag ${j % 2 ? "lime" : "blue"}`}>{label}</span>
+                      {input(x)}
+                      {x.type === "cep" && cepMsg && <small className="gvv-sec-hint" style={{ margin: "6px 0 0" }}>{cepMsg}</small>}
+                      {x.hint && <small className="gvv-sec-hint" style={{ margin: "6px 0 0" }}>{x.hint}</small>}
+                    </div>
+                  ) : (
+                    <div key={x.k} className={x.span ? "sm:col-span-2" : ""}>
+                      <label className="block text-[13px] font-semibold txt-soft mb-1.5">{label}{changed && <span className="ml-2 chip text-[11px]" style={{ background: "color-mix(in srgb, #d18b16 15%, var(--surface))", color: "#b87800" }}>mudou</span>}</label>
+                      {input(x)}
+                      {changed && <p className="text-[12px] txt-faint mt-1">Antes: {before || "(vazio)"}</p>}
+                      {x.type === "cep" && cepMsg && <p className="text-[12px] txt-faint mt-1">{cepMsg}</p>}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
+        </>
+      );
+    };
+
+    /* Página pública /ficha */
+    const ChurchMemberForm = () => {
+      const { f, set, cepMsg } = useCmForm(cmEmpty);
+      const [agree, setAgree] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [done, setDone] = useState(false);
+      const submit = async (e) => {
+        e.preventDefault(); setErr("");
+        const v = cmValidate(f); if (v) { setErr(v); return; }
+        if (!agree) { setErr("Marque a declaração no final da ficha."); return; }
+        setBusy(true);
+        try {
+          const { error } = await supabase.rpc("church_submit_member_form", { p: cmToPayload(f) });
+          if (error) throw error;
+          setDone(true); window.scrollTo(0, 0);
+        } catch (e2) { setErr(e2.message && !/fetch/i.test(e2.message) ? e2.message : "Não foi possível enviar agora. Confira a conexão e tente de novo."); }
+        finally { setBusy(false); }
+      };
+      if (done) return (
+        <div className="gvv-stage"><main className="gvv-home">
+          <h1 className="gvv-display gvv-hero">Ficha recebida!</h1>
+          <p className="gvv-lead">Obrigado, {f.full_name.split(" ")[0]}. A secretaria vai conferir seus dados e aprovar seu cadastro de membro.</p>
+          <div className="gvv-choices"><button type="button" className="gvv-choice ghost" onClick={() => gvvNavigate("")}><span className="gvv-display">Início</span></button></div>
+        </main></div>
+      );
+      return (
+        <div className="gvv-stage">
+          <header className="gvv-top"><GvvBack onClick={() => gvvNavigate("")} /><GvvLogo size={30} /></header>
+          <form className="gvv-form gvv-cform" onSubmit={submit} noValidate>
+            <h1 className="gvv-display gvv-form-title">Ficha de <span style={{ color: "var(--gvv-lime)" }}>membro</span></h1>
+            <p className="gvv-lead" style={{ textAlign: "center", margin: "-14px auto 0" }}>Recadastramento de membros · Assembleia de Deus Vitória em Cristo. Digite o CEP que o endereço aparece sozinho.</p>
+            <CmFields f={f} set={set} variant="public" cepMsg={cepMsg} />
+            <section className="gvv-sec">
+              <label className="gvv-agree"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} /><span>Declaro que as informações acima prestadas são verdadeiras e de minha inteira responsabilidade.{cmMinor(f) ? " Como menor de idade, meu responsável autoriza este cadastro." : ""}</span></label>
+            </section>
+            {err && <p className="gvv-err" role="alert">{err}</p>}
+            <button type="submit" className="gvv-submit gvv-display" disabled={busy}>{busy ? "Enviando…" : "Enviar ficha"}</button>
+            <p className="gvv-fine">Seus dados ficam só com a secretaria da igreja.</p>
+          </form>
+        </div>
+      );
+    };
+
+    /* Imprimir a ficha numa janela limpa */
+    const cmPrint = (f, title = "Ficha de Recepção Membro") => {
+      const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+      const body = CM_SECTIONS.map((s) => `<h2>${esc(s.title)}</h2><table>${s.fields.filter((x) => !x.when || x.when(f)).map((x) => `<tr><th>${esc(x.label)}</th><td>${esc(cmDisplay(f, x)) || "&nbsp;"}</td></tr>`).join("")}</table>`).join("");
+      const w = window.open("", "_blank");
+      if (!w) { alert("Libere as janelas (pop-up) para imprimir."); return; }
+      w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(f.full_name || title)}</title><style>
+        body{font-family:Arial,Helvetica,sans-serif;margin:28px;color:#111} h1{font-size:20px;margin:0 0 4px;color:#3b2a7a} .sub{color:#555;font-size:12px;margin-bottom:12px}
+        h2{font-size:13px;text-transform:uppercase;letter-spacing:.05em;background:#3b2a7a;color:#fff;padding:5px 10px;margin:16px 0 0}
+        table{width:100%;border-collapse:collapse} th{width:32%;text-align:left;font-size:12px;color:#444;padding:6px 10px;border-bottom:1px solid #ddd;font-weight:600} td{font-size:13px;padding:6px 10px;border-bottom:1px solid #ddd}
+        .sig{margin-top:40px;border-top:1px solid #000;width:60%;padding-top:4px;font-size:11px}</style></head><body>
+        <h1>${esc(title)}</h1><div class="sub">Assembleia de Deus Vitória em Cristo · impresso em ${new Date().toLocaleDateString("pt-BR")}</div>${body}
+        <div class="sig">Declaro que as informações acima prestadas são verdadeiras e de minha inteira responsabilidade.</div></body></html>`);
+      w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
+    };
+
+    /* Modal: ver / conferir / editar uma ficha ou um membro */
+    const CmSheet = ({ title, subtitle, initial, prev, onClose, actions }) => {
+      const form = useCmForm(() => cmFromRow(initial));
+      return (
+        <Modal open onClose={onClose} size="lg">
+          <ModalHeader title={title} subtitle={subtitle} onClose={onClose} icon={IFile} right={<Button variant="outline" size="sm" onClick={() => cmPrint(form.f)}>🖨 Imprimir</Button>} />
+          <div className="px-5 sm:px-6 py-5">
+            <CmFields f={form.f} set={form.set} cepMsg={form.cepMsg} prev={prev ? cmFromRow(prev) : null} />
+          </div>
+          <ModalFooter>{actions(form.f)}</ModalFooter>
+        </Modal>
+      );
+    };
+
+    const cmTs = (s) => { const d = s ? new Date(s) : null; return d && !isNaN(d) ? d.toLocaleDateString("pt-BR") : "—"; };
+    const cmNorm = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const CM_LINK = () => location.origin + "/ficha";
+
+    /* Painel: fichas a aprovar / aprovadas / recusadas */
+    const ChurchFormsView = () => {
+      const toast = useToast();
+      const [rows, setRows] = useState(null), [tab, setTab] = useState("pendente"), [q, setQ] = useState("");
+      const [open, setOpen] = useState(null), [prev, setPrev] = useState(null), [busy, setBusy] = useState(false);
+      const load = async () => {
+        const { data, error } = await supabase.from("church_member_forms").select("*").order("created_at", { ascending: false });
+        if (error) { toast.error(/church_member_forms/.test(error.message) ? "Rode o arquivo supabase/membros-ficha-2026-12-21.sql no Supabase." : error.message); setRows([]); return; }
+        setRows(data || []);
+      };
+      useEffect(() => { load(); }, []);
+      const openForm = async (r) => {
+        setPrev(null); setOpen(r);
+        if (r.member_id) { const { data } = await supabase.from("church_members").select("*").eq("id", r.member_id).maybeSingle(); setPrev(data || null); }
+      };
+      const approve = async (f) => {
+        const v = cmValidate(f); if (v && !confirm(v + "\n\nAprovar mesmo assim?")) return;
+        setBusy(true);
+        const { error } = await supabase.rpc("church_approve_member_form", { p_form: open.id, p_data: cmToPayload(f) });
+        setBusy(false);
+        if (error) return toast.error(error.message);
+        toast.success(open.kind === "atualizacao" ? "Cadastro atualizado no banco de membros." : "Membro aprovado e cadastrado.");
+        setOpen(null); load();
+      };
+      const reject = async () => {
+        const why = prompt("Motivo da recusa (opcional):", ""); if (why === null) return;
+        setBusy(true);
+        const { error } = await supabase.from("church_member_forms").update({ status: "recusada", review_notes: why, reviewed_at: new Date().toISOString() }).eq("id", open.id);
+        setBusy(false);
+        if (error) return toast.error(error.message);
+        toast.info("Ficha recusada."); setOpen(null); load();
+      };
+      const reopen = async (r) => {
+        const { error } = await supabase.from("church_member_forms").update({ status: "pendente" }).eq("id", r.id);
+        if (error) return toast.error(error.message);
+        setOpen(null); load();
+      };
+      const remove = async () => {
+        if (!confirm("Excluir esta ficha? O cadastro no banco de membros não é apagado.")) return;
+        const { error } = await supabase.from("church_member_forms").delete().eq("id", open.id);
+        if (error) return toast.error(error.message);
+        setOpen(null); load();
+      };
+      const copyLink = () => { navigator.clipboard?.writeText(CM_LINK()).then(() => toast.success("Link da ficha copiado."), () => prompt("Copie o link:", CM_LINK())); };
+      const count = (s) => (rows || []).filter((r) => r.status === s).length;
+      const qn = cmNorm(q.trim()), qd = q.replace(/\D/g, "");
+      const list = (rows || []).filter((r) => r.status === tab && (!qn || cmNorm(r.full_name).includes(qn) || (qd.length >= 3 && (r.cpf.includes(qd) || String(r.data?.mobile || "").replace(/\D/g, "").includes(qd)))));
+      const TABS = [["pendente", "A aprovar"], ["aprovada", "Aprovadas"], ["recusada", "Recusadas"]];
+      return (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div><h2 className="font-serif text-[26px] leading-tight">Fichas de membro</h2><p className="txt-muted text-sm">Recadastramento: confira cada ficha e aprove. Aprovada, ela entra (ou atualiza) o Banco de membros.</p></div>
+            <div className="flex gap-2 flex-wrap">
+              <Button variant="outline" size="sm" onClick={copyLink}>🔗 Copiar link da ficha</Button>
+              <Button variant="outline" size="sm" onClick={() => window.open("/ficha", "_blank")}>Abrir ficha</Button>
+            </div>
+          </div>
+          <div className="gvv-tabs">
+            {TABS.map(([k, l]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l} ({count(k)})</button>)}
+          </div>
+          <div className="mm-card p-3"><Input label="Buscar nome, CPF ou celular" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+          {rows === null ? <p className="txt-muted">Carregando…</p> : !list.length ? (
+            <div className="mm-card"><EmptyState icon={IFile} title={tab === "pendente" ? "Nenhuma ficha esperando" : "Nada aqui"} description={tab === "pendente" ? "Mande o link da ficha para os membros. Cada ficha enviada aparece aqui para aprovação." : "Nenhuma ficha nesta lista."} action={tab === "pendente" ? <Button size="sm" onClick={copyLink}>Copiar link da ficha</Button> : null} /></div>
+          ) : (
+            <div className="mm-card overflow-x-auto">
+              <table className="gvv-table"><thead><tr><th>Nome</th><th>Tipo</th><th>CPF</th><th>Celular</th><th>Enviada</th>{tab !== "pendente" && <th>{tab === "aprovada" ? "Aprovada" : "Recusada"}</th>}<th></th></tr></thead>
+                <tbody>{list.map((r) => (
+                  <tr key={r.id} className="cursor-pointer" onClick={() => openForm(r)}>
+                    <td className="name" data-label="Nome">{r.full_name}</td>
+                    <td data-label="Tipo"><span className="chip text-[12px]" style={r.kind === "atualizacao" ? { background: "color-mix(in srgb, #d18b16 14%, var(--surface))", color: "#b87800" } : { background: "color-mix(in srgb, #1a9a5c 14%, var(--surface))", color: "#127a49" }}>{r.kind === "atualizacao" ? "Atualização" : "Novo cadastro"}</span></td>
+                    <td data-label="CPF" className="tnum">{cmCpfMask(r.cpf)}</td>
+                    <td data-label="Celular">{r.data?.mobile || "—"}</td>
+                    <td data-label="Enviada">{cmTs(r.created_at)}</td>
+                    {tab !== "pendente" && <td data-label={tab === "aprovada" ? "Aprovada" : "Recusada"}>{cmTs(r.reviewed_at)}{r.review_notes ? " · " + r.review_notes : ""}</td>}
+                    <td><Button size="sm" variant={tab === "pendente" ? "solid" : "outline"} onClick={(e) => { e.stopPropagation(); openForm(r); }}>{tab === "pendente" ? "Conferir" : "Ver ficha"}</Button></td>
+                  </tr>
+                ))}</tbody></table>
+            </div>
+          )}
+          {open && (
+            <CmSheet key={open.id} initial={open.data} prev={open.kind === "atualizacao" ? prev : null} onClose={() => setOpen(null)}
+              title={open.full_name}
+              subtitle={`${open.kind === "atualizacao" ? "Atualização de cadastro" : "Novo cadastro"} · enviada em ${cmTs(open.created_at)}${open.status === "pendente" ? " · confira e corrija se precisar antes de aprovar" : ""}`}
+              actions={(f) => open.status === "pendente" ? (<>
+                <Button variant="ghost" onClick={remove} disabled={busy}>Excluir</Button>
+                <Button variant="danger" onClick={reject} disabled={busy}>Recusar</Button>
+                <Button variant="success" onClick={() => approve(f)} disabled={busy}><ICheck className="w-4 h-4" /> {open.kind === "atualizacao" ? "Aprovar atualização" : "Aprovar membro"}</Button>
+              </>) : (<>
+                <Button variant="ghost" onClick={remove}>Excluir</Button>
+                {open.status === "recusada" && <Button variant="outline" onClick={() => reopen(open)}>Voltar para "A aprovar"</Button>}
+                <Button onClick={() => setOpen(null)}>Fechar</Button>
+              </>)} />
+          )}
+        </div>
+      );
+    };
+
+    /* Painel: Banco de membros (pesquisar e abrir a ficha) */
+    const ChurchMembersDbView = () => {
+      const toast = useToast();
+      const [rows, setRows] = useState(null), [q, setQ] = useState(""), [status, setStatus] = useState("ativo"), [open, setOpen] = useState(null), [busy, setBusy] = useState(false);
+      const load = async () => {
+        const { data, error } = await supabase.from("church_members").select("*").order("full_name");
+        if (error) { toast.error(/church_members/.test(error.message) ? "Rode o arquivo supabase/membros-ficha-2026-12-21.sql no Supabase." : error.message); setRows([]); return; }
+        setRows(data || []);
+      };
+      useEffect(() => { load(); }, []);
+      const qn = cmNorm(q.trim()), qd = q.replace(/\D/g, "");
+      const list = (rows || []).filter((m) => (!status || m.status === status) && (!qn || cmNorm(m.full_name).includes(qn) || (qd.length >= 3 && (m.cpf.includes(qd) || (m.mobile + m.phone).replace(/\D/g, "").includes(qd)))));
+      const save = async (f) => {
+        const v = cmValidate(f); if (v && !confirm(v + "\n\nSalvar mesmo assim?")) return;
+        const p = cmToPayload(f);
+        CM_ALL.forEach(({ k, type }) => { if (type === "date" && !p[k]) p[k] = null; });
+        p.uf = (p.uf || "").toUpperCase(); p.updated_at = new Date().toISOString();
+        setBusy(true);
+        const { error } = await supabase.from("church_members").update(p).eq("id", open.id);
+        setBusy(false);
+        if (error) return toast.error(/duplicate|unique/i.test(error.message) ? "Já existe outro membro com este CPF." : error.message);
+        toast.success("Cadastro salvo."); setOpen(null); load();
+      };
+      const toggle = async () => {
+        const st = open.status === "ativo" ? "inativo" : "ativo";
+        const { error } = await supabase.from("church_members").update({ status: st }).eq("id", open.id);
+        if (error) return toast.error(error.message);
+        toast.info(st === "ativo" ? "Membro reativado." : "Membro marcado como inativo."); setOpen(null); load();
+      };
+      const exportCsv = () => {
+        const cols = CM_ALL.map((x) => x.k);
+        const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+        const lines = [["Situação", ...CM_ALL.map((x) => x.label)].map(esc).join(";"), ...list.map((m) => [m.status, ...cols.map((k) => CM_BOOL.includes(k) ? (m[k] === true ? "Sim" : m[k] === false ? "Não" : "") : m[k])].map(esc).join(";"))];
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob(["\ufeff" + lines.join("\n")], { type: "text/csv;charset=utf-8" }));
+        a.download = `membros-${todayISO()}.csv`; a.click();
+      };
+      return (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div><h2 className="font-serif text-[26px] leading-tight">Banco de membros</h2><p className="txt-muted text-sm">Membros com ficha aprovada. Pesquise pelo nome e toque para abrir a ficha.</p></div>
+            <Button variant="outline" size="sm" onClick={exportCsv} disabled={!list.length}>⬇ Exportar planilha</Button>
+          </div>
+          <div className="mm-card p-3 grid gap-3 sm:grid-cols-3">
+            <div className="sm:col-span-2"><Input label="Buscar nome, CPF ou celular" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Digite o nome…" autoFocus /></div>
+            <Select label="Situação" value={status} onChange={setStatus} options={[{ value: "ativo", label: "Ativos" }, { value: "inativo", label: "Inativos" }, { value: "", label: "Todos" }]} />
+          </div>
+          {rows === null ? <p className="txt-muted">Carregando…</p> : !list.length ? (
+            <div className="mm-card"><EmptyState icon={IUsers} title={rows.length ? "Ninguém encontrado" : "Banco vazio"} description={rows.length ? "Tente outro nome ou parte dele." : "Os membros aparecem aqui quando as fichas forem aprovadas em Fichas de membro."} /></div>
+          ) : (
+            <>
+              <p className="text-[13px] txt-muted">{list.length} {list.length === 1 ? "membro" : "membros"}</p>
+              <div className="mm-card overflow-x-auto">
+                <table className="gvv-table"><thead><tr><th>Nome</th><th>Idade</th><th>Celular</th><th>Bairro</th><th>Estado civil</th><th>Atualizado</th></tr></thead>
+                  <tbody>{list.map((m) => (
+                    <tr key={m.id} className="cursor-pointer" onClick={() => setOpen(m)}>
+                      <td className="name" data-label="Nome"><span className="inline-flex items-center gap-2"><Avatar name={m.full_name} size={28} />{m.full_name}</span></td>
+                      <td data-label="Idade">{cmAge(m.birth_date) ?? "—"}</td>
+                      <td data-label="Celular">{m.mobile ? <a href={waLink(m.mobile, `Olá, ${m.full_name.split(" ")[0]}!`)} target="_blank" rel="noopener" onClick={(e) => e.stopPropagation()} className="text-emerald-500 font-semibold">{m.mobile}</a> : "—"}</td>
+                      <td data-label="Bairro">{m.neighborhood || "—"}</td>
+                      <td data-label="Estado civil">{m.marital_status || "—"}</td>
+                      <td data-label="Atualizado">{cmTs(m.updated_at)}</td>
+                    </tr>
+                  ))}</tbody></table>
+              </div>
+            </>
+          )}
+          {open && (
+            <CmSheet key={open.id} initial={open} onClose={() => setOpen(null)} title={open.full_name}
+              subtitle={`${open.status === "ativo" ? "Membro ativo" : "Inativo"}${cmAge(open.birth_date) != null ? " · " + cmAge(open.birth_date) + " anos" : ""} · atualizado em ${cmTs(open.updated_at)}`}
+              actions={(f) => (<>
+                <Button variant="ghost" onClick={toggle}>{open.status === "ativo" ? "Marcar inativo" : "Reativar"}</Button>
+                <Button variant="outline" onClick={() => setOpen(null)}>Fechar</Button>
+                <Button onClick={() => save(f)} disabled={busy}>Salvar alterações</Button>
+              </>)} />
+          )}
+        </div>
+      );
+    };
+
     /* ===================== SHELL ===================== */
     /* Navegação agrupada por seção — some vazios automaticamente por papel */
     /* Sistema GVV separado: só os módulos da rede de GVVs. */
@@ -13704,6 +14135,10 @@
         { key: "interessados", label: "Interessados", icon: IUserPlus },
         { key: "membrosgvv", label: "Membros", icon: IUsers },
         { key: "calendario", label: "Calendário", icon: ICalendar },
+      ]},
+      { section: "Membros da igreja", items: [
+        { key: "fichas", label: "Fichas a aprovar", icon: IFile },
+        { key: "bancomembros", label: "Banco de membros", icon: IBookOpen },
       ]},
       { section: "Meu espaço", items: [
         { key: "celula", label: "Meu GVV", icon: IHeart },
@@ -13733,7 +14168,7 @@
     const modColor = (k) => MOD_COLOR[k] || "#2456a6";
     const PAGE_TITLES = {
       inicio: "Início", dashboard: "Visão geral", membros: "Membros", departamentos: "Departamentos",
-      lideranca: "Liderança", presenca: "Presença", escala: "Escala", acessos: "Acessos", calendario: "Calendário dos GVVs", membrosgvv: "Membros dos GVVs", cadastros: "Cadastros", celulas: "GVVs", mapageral: "Mapa · visão geral", interessados: "Interessados", kids: "Kids · Check-in", batismos: "Batismos",
+      lideranca: "Liderança", presenca: "Presença", escala: "Escala", acessos: "Acessos", calendario: "Calendário dos GVVs", membrosgvv: "Membros dos GVVs", fichas: "Fichas de membro", bancomembros: "Banco de membros", cadastros: "Cadastros", celulas: "GVVs", mapageral: "Mapa · visão geral", interessados: "Interessados", kids: "Kids · Check-in", batismos: "Batismos",
       discipulado: "Discipulado", celula: "Meu GVV", meudepartamento: "Meu departamento",
       minhapresenca: "Minha presença", meusfilhos: "Meus filhos", meudiscipulado: "Meu discipulado",
       meusdados: "Meus dados", financas: "Finanças",
@@ -15871,6 +16306,8 @@
           case "cadastros": return <GvvRosterView />;
           case "acessos": return <GvvAccessView profile={profile} data={data} />;
           case "membrosgvv": return <GvvMembersView />;
+          case "fichas": return <ChurchFormsView />;
+          case "bancomembros": return <ChurchMembersDbView />;
           case "calendario": return <GvvCalendarView />;
           case "kids": return <KidsView profile={profile} data={data} />;
           case "presenca": return <AttendanceView profile={profile} data={data} />;
@@ -16122,7 +16559,7 @@
 
       const publicRoute = useGvvRoute();
       if (!CONFIGURED) return <SetupScreen />;
-      if (publicRoute === "mapa" || publicRoute === "participar" || publicRoute === "servir") return <GvvPublic />;
+      if (publicRoute === "mapa" || publicRoute === "participar" || publicRoute === "servir" || publicRoute === "ficha") return <GvvPublic />;
       if (session === undefined) return <Splash />;
       if (recovering && session) return <GvvNewPassword onDone={() => { setRecovering(false); try { history.replaceState(null, "", "/"); } catch (e) {} }} />;
       if (!session) return <GvvPublic />;
