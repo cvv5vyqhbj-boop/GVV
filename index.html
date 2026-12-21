@@ -785,6 +785,7 @@
     .cmf-wrap { max-width: 760px; margin: 0 auto; padding: 0 18px; }
     .cmf-top { display: flex; align-items: center; justify-content: space-between; padding: 18px 0 6px; }
     .cmf-head { padding: 18px 0 22px; text-align: center; }
+    .cmf-org { font-family: var(--gvv-display); text-transform: uppercase; font-size: 22px; letter-spacing: .02em; }
     .cmf-head small { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #000; background: var(--gvv-lime); padding: 5px 10px; border-radius: 999px; }
     .cmf-head h1 { font-family: var(--gvv-display); text-transform: uppercase; font-weight: 400; font-size: clamp(42px, 9vw, 76px); line-height: .95; margin: 14px 0 10px; letter-spacing: .005em; }
     .cmf-head h1 span { color: var(--gvv-lime); }
@@ -2139,8 +2140,11 @@
        Rotas: /            → escolha (participar · mapa · supervisor · ADM)
               /mapa        → só o mapa, sem login (link para divulgar)
               /participar  → formulário "Faça parte de um GVV"            */
+    /* Domínio de cadastro (ex.: cadastroadveccuritiba.com.br ou cadastro.*): a página inicial é a ficha de membro. */
+    const IS_CADASTRO = /cadastro/i.test(location.hostname);
     const gvvRoute = () => {
       try {
+        if (IS_CADASTRO && !new URLSearchParams(location.search).get("p") && location.pathname.replace(/\/+$/, "") === "") return "ficha";
         const path = location.pathname.replace(/\/+$/, "").split("/").pop();
         const q = new URLSearchParams(location.search).get("p");
         const k = (q || path || "").toLowerCase();
@@ -13957,6 +13961,7 @@
       return null;
     };
     const ChurchMemberForm = () => {
+      useEffect(() => { if (IS_CADASTRO) document.title = "Cadastro de Membros · ADVEC Curitiba"; }, []);
       const { f, set, cepMsg } = useCmForm(cmEmpty);
       const [step, setStep] = useState(0), [agree, setAgree] = useState(false);
       const [busy, setBusy] = useState(false), [err, setErr] = useState(null), [done, setDone] = useState(false);
@@ -14001,14 +14006,19 @@
             <div className="cmf-ok"><ICheck className="w-9 h-9" /></div>
             <h1>Ficha enviada!</h1>
             <p>Obrigado, <b>{f.full_name.split(" ")[0]}</b>. A secretaria vai conferir seus dados e confirmar seu cadastro de membro.</p>
-            <button type="button" className="cmf-btn ghost" onClick={() => gvvNavigate("")}>Voltar ao início</button>
+            <div className="flex flex-wrap gap-2 justify-center">
+              <button type="button" className="cmf-btn" onClick={() => { location.href = IS_CADASTRO ? "/" : "/?p=ficha"; }}>Enviar outra ficha</button>
+              {!IS_CADASTRO && <button type="button" className="cmf-btn ghost" onClick={() => gvvNavigate("")}>Voltar ao início</button>}
+            </div>
+            <p style={{ marginTop: 16, fontSize: 13.5 }}>Vai cadastrar alguém da família? Toque em "Enviar outra ficha".</p>
           </div>
         </div></div>
       );
       return (
         <div className="gvv-stage cmf">
           <div className="cmf-wrap">
-            <div className="cmf-top"><GvvBack onClick={() => gvvNavigate("")} /><GvvLogo size={32} /></div>
+            {IS_CADASTRO ? <div className="cmf-top" style={{ justifyContent: "center" }}><span className="cmf-org">ADVEC Curitiba</span></div>
+                         : <div className="cmf-top"><GvvBack onClick={() => gvvNavigate("")} /><GvvLogo size={32} /></div>}
             <header className="cmf-head">
               <small>Recadastramento</small>
               <h1>Ficha de <span>membro</span></h1>
