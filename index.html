@@ -2140,11 +2140,12 @@
        Rotas: /            → escolha (participar · mapa · supervisor · ADM)
               /mapa        → só o mapa, sem login (link para divulgar)
               /participar  → formulário "Faça parte de um GVV"            */
-    /* Domínio de cadastro (ex.: cadastroadveccuritiba.com.br ou cadastro.*): a página inicial é a ficha de membro. */
-    const IS_CADASTRO = /cadastro/i.test(location.hostname);
+    /* Domínio só de cadastro: qualquer domínio que não seja o do GVV (ex.: cadastroadveccuritiba.com.br)
+       mostra SÓ a ficha de membro — sem mapa, sem login, sem nada do GVV. Mesmo banco e mesmo painel. */
+    const IS_CADASTRO = !/gvv|localhost|127\.0\.0\.1|netlify/i.test(location.hostname) || /cadastro/i.test(location.hostname);
     const gvvRoute = () => {
       try {
-        if (IS_CADASTRO && !new URLSearchParams(location.search).get("p") && location.pathname.replace(/\/+$/, "") === "") return "ficha";
+        if (IS_CADASTRO) return "ficha";
         const path = location.pathname.replace(/\/+$/, "").split("/").pop();
         const q = new URLSearchParams(location.search).get("p");
         const k = (q || path || "").toLowerCase();
