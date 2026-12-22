@@ -1366,7 +1366,8 @@
       super_admin: "Administrador Geral", pastor: "Pastor", lider_projetos: "Líder de Projetos",
       midia: "Mídia/Comunicação",
       financeiro: "Financeiro", secretaria: "Secretaria", administrativo: "Administrativo",
-      lider: "Supervisor de rede", membro: "Líder de GVV", coordenador: "Supervisor de GVVs",
+      lider: "Supervisor de rede", membro: "Líder de GVV", coordenador: "Supervisor geral",
+      secretaria_igreja: "Secretaria · membros da igreja",
     };
     /* Quem dirige o fluxo (avança etapas, aprova, edita depois de criado).
        Líder de DEPARTAMENTO não dirige — propõe e depois só responde no chat. */
@@ -1386,6 +1387,7 @@
       lider:          ["dashboard","membros","celulas","kids","presenca","escala","batismos","discipulado","financas","eventos","midia","config"],
       midia:          ["dashboard","eventos","aprovacoes","midia","config"],
       membro:         ["inicio","ensino","celula","meudepartamento","minhapresenca","meusdados","agenda","config"],
+      secretaria_igreja: [],
     };
     Object.values(PERMISSIONS).forEach((modules) => modules.push("mapageral"));
     ["super_admin","pastor","secretaria","administrativo","coordenador","lider"].forEach((r) => PERMISSIONS[r]?.push("interessados"));
@@ -1393,7 +1395,9 @@
     PERMISSIONS.super_admin.push("acessos"); PERMISSIONS.pastor.push("acessos");
     ["super_admin","pastor","secretaria","administrativo","coordenador","lider"].forEach((r) => PERMISSIONS[r]?.push("membrosgvv"));
     ["super_admin","pastor","secretaria","administrativo","coordenador","lider","membro"].forEach((r) => PERMISSIONS[r]?.push("calendario"));
-    ["super_admin","pastor","secretaria","administrativo"].forEach((r) => PERMISSIONS[r]?.push("fichas", "bancomembros"));
+    ["super_admin","pastor","secretaria","administrativo","coordenador","secretaria_igreja"].forEach((r) => PERMISSIONS[r]?.push("fichas", "bancomembros"));
+    // Secretaria da igreja: só fichas e banco de membros (nada de GVV)
+    PERMISSIONS.secretaria_igreja = ["fichas", "bancomembros"];
     const can = (role, mod) => (PERMISSIONS[role] || []).includes(mod);
     const isMember = (role) => role === "membro";
 
@@ -2150,10 +2154,11 @@
     const IS_CADASTRO = !/gvv|localhost|127\.0\.0\.1|netlify/i.test(location.hostname) || /cadastro/i.test(location.hostname);
     const gvvRoute = () => {
       try {
-        if (IS_CADASTRO) return "ficha";
+        if (IS_CADASTRO) return /^\/?(login|adm|entrar)\/?$/i.test(location.pathname) || /^(login|adm)$/i.test(new URLSearchParams(location.search).get("p") || "") ? "adm" : "ficha";
         const path = location.pathname.replace(/\/+$/, "").split("/").pop();
         const q = new URLSearchParams(location.search).get("p");
         const k = (q || path || "").toLowerCase();
+        if (k === "login") return "adm";
         return ["mapa", "participar", "servir", "ficha", "lider", "supervisor", "adm"].includes(k) ? k : "";
       } catch (e) { return ""; }
     };
@@ -4627,9 +4632,10 @@
     const GVV_ACCESS_ROLES = [
       { value: "super_admin", label: "ADM supremo" },
       { value: "pastor", label: "Pastor (ADM supremo)" },
-      { value: "coordenador", label: "Supervisor geral (todas as redes)" },
-      { value: "lider", label: "Supervisor de rede" },
+      { value: "coordenador", label: "Supervisor geral (GVVs + membros da igreja)" },
+      { value: "lider", label: "Supervisor de rede (só GVV da rede)" },
       { value: "membro", label: "Líder de GVV (só o GVV dele)" },
+      { value: "secretaria_igreja", label: "Secretaria (só membros da igreja)" },
     ];
     const GvvAccessView = ({ profile, data }) => {
       const toast = useToast();
@@ -4652,6 +4658,38 @@
         toast.success(msg); data.reload?.();
       };
       const roleLabel = (r) => GVV_ACCESS_ROLES.find((x) => x.value === r)?.label || ROLE_LABEL[r] || r;
+      const isAdm = ["super_admin", "pastor"].includes(profile.role);
+      const newPass = () => { const a = "abcdefghjkmnpqrstuvwxyz", n = "23456789"; let x = ""; for (let i = 0; i < 6; i++) x += a[Math.floor(Math.random() * a.length)]; for (let i = 0; i < 3; i++) x += n[Math.floor(Math.random() * n.length)]; return x[0].toUpperCase() + x.slice(1); };
+      const [nf, setNf] = useState(null), [made, setMade] = useState(null);
+      const nfSet = (k) => (e) => setNf((s) => ({ ...s, [k]: e.target ? e.target.value : e }));
+      const createAccess = async (ev) => {
+        ev.preventDefault();
+        const email = nf.email.trim().toLowerCase(), name = nf.name.trim();
+        if (name.split(/\s+/).length < 2) return toast.error("Escreva o nome completo.");
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return toast.error("E-mail inválido.");
+        if (nf.password.length < 6) return toast.error("A senha precisa ter pelo menos 6 caracteres.");
+        if (nf.role === "lider" && !nf.net) return toast.error("Escolha a rede deste supervisor.");
+        if (nf.role === "membro" && !nf.cand) return toast.error("Escolha o cadastro de líder desta pessoa.");
+        setBusy("new");
+        try {
+          const { error: last } = await supabase.rpc("gvv_admin_set_access", { p_email: email, p_name: name, p_role: nf.role, p_password: nf.password, p_network: nf.role === "lider" ? nf.net : null, p_candidate: nf.role === "membro" ? nf.cand : null });
+          if (last) throw new Error(/function|schema cache/i.test(last.message) ? "Rode no Supabase o SQL acessos-email-senha-2026-12-22.sql e tente de novo." : last.message);
+          setMade({ name, email, password: nf.password, role: nf.role }); setNf(null); data.reload?.();
+        } catch (e) { toast.error(/rate limit/i.test(e.message || "") ? "Muitos cadastros seguidos. Espere alguns minutos." : e.message || "Não foi possível criar o acesso."); }
+        finally { setBusy(""); }
+      };
+      const resetPass = async (p) => {
+        const pw = prompt(`Nova senha para ${p.name} (mínimo 6 caracteres):`, newPass());
+        if (pw == null) return;
+        if (pw.trim().length < 6) return toast.error("A senha precisa ter pelo menos 6 caracteres.");
+        setBusy(p.id);
+        const { error } = await supabase.rpc("gvv_admin_set_password", { p_profile: p.id, p_password: pw.trim() });
+        setBusy("");
+        if (error) return toast.error(/function|schema cache/i.test(error.message) ? "Rode no Supabase o SQL acessos-email-senha-2026-12-22.sql e tente de novo." : error.message);
+        setMade({ name: p.name, email: p.email, password: pw.trim(), role: p.role, renewed: true });
+      };
+      const loginUrl = (r) => r === "secretaria_igreja" ? "https://cadastroadveccuritiba.site/login" : "https://gvvadveccuritiba.online/adm";
+      const madeMsg = made && `Olá, ${made.name.split(" ")[0]}! 🙌\n${made.renewed ? "Sua senha foi trocada." : "Seu acesso está pronto."}\n\nEntre em: ${loginUrl(made.role)}\nE-mail: ${made.email}\nSenha: ${made.password}\n\nPapel: ${roleLabel(made.role)}`;
       const Row = ({ p }) => (
         <div className={`gvv-access-row ${p.active ? "" : "pending"}`}>
           <Avatar name={p.name} size={40} />
@@ -4668,6 +4706,7 @@
                 {GVV_ACCESS_ROLES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
                 {!GVV_ACCESS_ROLES.some((r) => r.value === p.role) && <option value={p.role}>{roleLabel(p.role)}</option>}
               </select>
+              {isAdm && !/@lider\./.test(p.email || "") && <Button variant="outline" size="sm" onClick={() => resetPass(p)} disabled={busy === p.id}>Senha</Button>}
               <Button variant="outline" size="sm" onClick={() => { if (confirm(`Bloquear o acesso de ${p.name}?`)) save(p, { active: false }, "Acesso bloqueado."); }} disabled={busy === p.id}>Bloquear</Button>
             </>}
           </> : <>
@@ -4691,7 +4730,36 @@
       return (
         <div className="space-y-5">
           <div><h2 className="font-serif text-[26px] leading-tight">Acessos</h2>
-            <p className="txt-muted text-sm">ADM supremo vê tudo · Supervisor geral vê todas as redes · Supervisor de rede vê só a rede dele · Líder de GVV vê só o próprio GVV (membros e relatórios).</p></div>
+            <p className="txt-muted text-sm">ADM supremo vê tudo · Supervisor geral vê todos os GVVs e os membros da igreja · Supervisor de rede vê só o GVV da rede dele · Líder de GVV vê só o próprio GVV · Secretaria vê só os membros da igreja (fichas e banco), sem GVV.</p></div>
+          {isAdm && <section className="mm-card overflow-hidden">
+            <header className="gvv-table-head"><i style={{ background: "var(--gvv-blue)" }} /><h3>Criar acesso com e-mail e senha</h3>
+              {!nf && <Button size="sm" onClick={() => { setMade(null); setNf({ name: "", email: "", password: newPass(), role: "secretaria_igreja", net: "", cand: "" }); }}>+ Novo acesso</Button>}</header>
+            {made && <div className="p-4 grid gap-2">
+              <p className="text-sm"><b>{made.renewed ? "Senha trocada" : "Acesso criado"}</b> · mande para {made.name.split(" ")[0]}:</p>
+              <pre className="text-sm p-3 rounded-lg whitespace-pre-wrap" style={{ background: "var(--surface-2, rgba(255,255,255,.05))", border: "1px solid var(--line)" }}>{madeMsg}</pre>
+              <div className="flex gap-2 flex-wrap">
+                <Button size="sm" onClick={() => { navigator.clipboard?.writeText(madeMsg); toast.success("Copiado."); }}>Copiar</Button>
+                <Button size="sm" variant="outline" onClick={() => window.open("https://wa.me/?text=" + encodeURIComponent(madeMsg), "_blank")}>Enviar no WhatsApp</Button>
+                <Button size="sm" variant="outline" onClick={() => setMade(null)}>Fechar</Button>
+              </div>
+            </div>}
+            {nf && <form onSubmit={createAccess} className="p-4 grid gap-3 sm:grid-cols-2">
+              <label className="grid gap-1 text-sm"><span className="txt-soft">Nome completo</span><input className={inputCls} value={nf.name} onChange={nfSet("name")} autoComplete="off" /></label>
+              <label className="grid gap-1 text-sm"><span className="txt-soft">E-mail (vai ser o login)</span><input className={inputCls} type="email" value={nf.email} onChange={nfSet("email")} autoComplete="off" /></label>
+              <label className="grid gap-1 text-sm"><span className="txt-soft">Senha</span>
+                <div className="flex gap-2"><input className={inputCls} value={nf.password} onChange={nfSet("password")} autoComplete="off" /><Button type="button" size="sm" variant="outline" onClick={() => setNf((s) => ({ ...s, password: newPass() }))}>Gerar</Button></div></label>
+              <label className="grid gap-1 text-sm"><span className="txt-soft">O que a pessoa pode ver</span>
+                <select className={inputCls} value={nf.role} onChange={nfSet("role")}>{GVV_ACCESS_ROLES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}</select></label>
+              {nf.role === "lider" && <label className="grid gap-1 text-sm"><span className="txt-soft">Rede</span>
+                <select className={inputCls} value={nf.net} onChange={nfSet("net")}><option value="">Qual rede?</option>{GVV_ROSTER_CATS.map((c) => <option key={c.k} value={c.k}>Rede {c.label}</option>)}</select></label>}
+              {nf.role === "membro" && <label className="grid gap-1 text-sm"><span className="txt-soft">Cadastro do líder</span>{candSelect(nf.cand, (v) => setNf((s) => ({ ...s, cand: v || "" })))}</label>}
+              <div className="sm:col-span-2 flex gap-2 justify-end">
+                <Button type="button" variant="outline" size="sm" onClick={() => setNf(null)}>Cancelar</Button>
+                <Button type="submit" size="sm" disabled={busy === "new"}>{busy === "new" ? "Criando…" : "Criar acesso"}</Button>
+              </div>
+            </form>}
+            {!nf && !made && <p className="p-4 text-sm txt-muted">Crie o login de quem vai usar o painel. A pessoa entra com o e-mail e a senha, e vê só o que o papel permite.</p>}
+          </section>}
           <section className="mm-card overflow-hidden">
             <header className="gvv-table-head"><i style={{ background: "#f6c453" }} /><h3>Aguardando aprovação</h3><span>{pending.length}</span></header>
             {!pending.length ? <p className="p-4 text-sm txt-muted">Ninguém esperando.</p> : <div className="p-3 grid gap-2">{pending.map((p) => <Row key={p.id} p={p} />)}</div>}
@@ -5009,7 +5077,9 @@
 
       return (
         <div className="gvv-stage">
-          <header className="gvv-top"><GvvBack onClick={() => gvvNavigate("")}>Início</GvvBack><GvvLogo size={30} /></header>
+          {IS_CADASTRO
+            ? <header className="gvv-top" style={{ justifyContent: "center" }}><span className="cmf-org">ADVEC Curitiba</span></header>
+            : <header className="gvv-top"><GvvBack onClick={() => gvvNavigate("")}>Início</GvvBack><GvvLogo size={30} /></header>}
           <div className="gvv-login">
             <h1 className="gvv-display gvv-login-title">{kind === "adm" ? <>Login <span style={{ color: "var(--gvv-blue)" }}>ADM</span></> : <>Login <span style={{ color: "var(--gvv-lime)" }}>supervisor</span></>}</h1>
             <form onSubmit={submit} className="gvv-login-card space-y-4">
@@ -5018,7 +5088,7 @@
                 <p className="text-sm" style={{ color: "rgba(249,244,235,.8)" }}>Confirme seu e-mail pelo link que enviamos. Depois, o administrador do GVV libera seu acesso.</p>
                 <button type="button" onClick={() => { setSent(false); setSignup(false); }} className="gvv-link">Voltar ao login</button>
               </> : <>
-              <p className="gvv-login-sub">{signup ? "Criar conta de supervisor" : recover ? "Recuperar senha" : kind === "adm" ? "Administração da rede de GVVs" : "Supervisores e líderes de GVV"}</p>
+              <p className="gvv-login-sub">{signup ? "Criar conta de supervisor" : recover ? "Recuperar senha" : IS_CADASTRO ? "Secretaria · membros da igreja" : kind === "adm" ? "Administração da rede de GVVs" : "Supervisores e líderes de GVV"}</p>
               {signup && <label className="gvv-field"><span className="gvv-tag lime">Nome completo</span>
                 <input className="gvv-input" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required /></label>}
               <label className="gvv-field"><span className="gvv-tag blue">E-mail</span>
@@ -5029,7 +5099,7 @@
                 <input className="gvv-input" type="password" autoComplete="new-password" value={password2} onChange={(e) => setPassword2(e.target.value)} required /></label>}
               <button type="submit" className="gvv-submit gvv-display" disabled={busy}>{busy ? "Aguarde…" : signup ? "Criar conta" : recover ? "Enviar link" : "Entrar"}</button>
               {!signup && <button type="button" onClick={() => setRecover(!recover)} className="gvv-link">{recover ? "Voltar ao login" : "Esqueci minha senha"}</button>}
-              {!recover && <button type="button" onClick={() => setSignup(!signup)} className="gvv-link gvv-link-big">{signup ? "Já tenho conta · Entrar" : "Não tem conta? Cadastre-se como supervisor"}</button>}
+              {!recover && !IS_CADASTRO && <button type="button" onClick={() => setSignup(!signup)} className="gvv-link gvv-link-big">{signup ? "Já tenho conta · Entrar" : "Não tem conta? Cadastre-se como supervisor"}</button>}
               </>}
             </form>
           </div>
@@ -16424,12 +16494,12 @@
     const Shell = ({ profile, data, onLogout }) => {
       /* A página atual fica na URL (#celulas). Recarregar, voltar de outra aba
          ou abrir um atalho do app (?go=kids) cai direto nela. */
-      const defaultView = can(profile.role, "celulas") ? "celulas" : "celula";
+      const defaultView = can(profile.role, "fichas") && (IS_CADASTRO || !can(profile.role, "celulas")) ? "fichas" : can(profile.role, "celulas") ? "celulas" : "celula";
       const [view, setView] = useState(() => {
         try {
           const fromGo = new URLSearchParams(location.search).get("go");
           const k = fromGo || decodeURIComponent((location.hash || "").slice(1));
-          return k && PAGE_TITLES[k] ? k : defaultView;
+          return k && PAGE_TITLES[k] && (profile.role !== "secretaria_igreja" || can(profile.role, k)) ? k : defaultView;
         } catch (e) { return defaultView; }
       });
       useEffect(() => {

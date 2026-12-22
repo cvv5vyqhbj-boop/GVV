@@ -21,6 +21,8 @@ Fontes: Arlen → Anton (web), Helvetica Now Display → Inter Tight (web).
 - **Fichas a aprovar** — fichas enviadas em `/ficha`: A aprovar · Aprovadas · Recusadas. Aprovar grava no banco (mesmo CPF = atualiza).
 - **Banco de membros** — busca por nome/CPF/celular, abre e edita a ficha, imprime, exporta planilha.
   Precisa rodar uma vez `supabase/membros-ficha-2026-12-21.sql` no SQL Editor.
+- **Acessos** (ADM): botão *+ Novo acesso* cria login com e-mail e senha e escolhe o papel. Papel *Secretaria (só membros da igreja)* vê só Fichas e Banco de membros, sem GVV; entra em `cadastroadveccuritiba.site/login`. Supervisor geral vê GVVs e membros da igreja.
+  Precisa rodar uma vez `supabase/acessos-email-senha-2026-12-22.sql` no SQL Editor.
 
 ## Deploy (Hostinger)
 Subir os arquivos em `public_html`. O app fica em `app.html`; o `index.php` entrega ele e troca a prévia do link
