@@ -20,7 +20,7 @@ CREATE INDEX IF NOT EXISTS gvv_members_church ON public.gvv_members(church_membe
 
 CREATE TABLE IF NOT EXISTS public.church_settings (
   id int PRIMARY KEY DEFAULT 1 CHECK (id = 1),
-  green int NOT NULL DEFAULT 14, yellow int NOT NULL DEFAULT 30, orange int NOT NULL DEFAULT 60,
+  green int NOT NULL DEFAULT 14, yellow int NOT NULL DEFAULT 20, orange int NOT NULL DEFAULT 29,
   CHECK (green > 0 AND yellow > green AND orange > yellow)
 );
 INSERT INTO public.church_settings(id) VALUES (1) ON CONFLICT DO NOTHING;

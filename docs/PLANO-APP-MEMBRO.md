@@ -15,9 +15,9 @@ A cor responde a uma pergunta só: **há quanto tempo essa pessoa não aparece e
 | Cor | Nome | Regra padrão | O que fazer |
 |---|---|---|---|
 | Verde | Firme | veio nos últimos 14 dias | nada, celebrar |
-| Amarelo | Atenção | 15 a 30 dias | mandar mensagem |
-| Laranja | Esfriando | 31 a 60 dias | ligar |
-| Vermelho | Ausente | mais de 60 dias | visitar |
+| Amarelo | Atenção | 15 a 20 dias | mandar mensagem |
+| Laranja | Esfriando | 21 a 29 dias | ligar |
+| Vermelho | Ausente | 30 dias ou mais | visitar |
 | Azul | Sem registro | nunca teve presença lançada | incluir em GVV ou departamento |
 
 - Azul existe para ninguém virar vermelho só porque a igreja ainda não lançou presença.

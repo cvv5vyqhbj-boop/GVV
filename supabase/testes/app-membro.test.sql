@@ -118,7 +118,7 @@ CREATE FUNCTION pg_temp.tag(m text) RETURNS text LANGUAGE sql AS $$ SELECT x->>'
 SET LOCAL ROLE authenticated;
 SELECT pg_temp.ok(pg_temp.tag('bru')='verde','Bruno verde (veio hoje)'); SELECT pg_temp.ok(pg_temp.tag('ana')='amarelo','Ana amarela (só GVV, 20 dias)');
 SELECT pg_temp.ok((SELECT x->>'igreja' IS NOT NULL AND x->>'gvv' IS NOT NULL AND x->>'depto' IS NOT NULL FROM jsonb_array_elements(church_radar()->'people') x WHERE x->>'id'=pg_temp.g('bru')::text),'os três lados contam (culto servindo + GVV)');
-SELECT church_settings_save(5,10,15); SELECT pg_temp.ok(pg_temp.tag('ana')='vermelho','dias ajustáveis'); SELECT church_settings_save(14,30,60);
+SELECT church_settings_save(5,10,15); SELECT pg_temp.ok(pg_temp.tag('ana')='vermelho','dias ajustáveis'); SELECT church_settings_save(14,20,29);
 SELECT pg_temp.err(format('SELECT church_set_tag(%L,''verde'','''')',pg_temp.g('ana')),'cor manual exige motivo');
 SELECT church_set_tag(pg_temp.g('ana'),'laranja','em tratamento',church_today()+5); SELECT pg_temp.ok(pg_temp.tag('ana')='laranja','cor manual vale');
 SELECT church_care_add(pg_temp.g('ana'),'ligacao','Falei com ela');
