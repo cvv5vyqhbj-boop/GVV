@@ -24,6 +24,15 @@ Fontes: Arlen → Anton (web), Helvetica Now Display → Inter Tight (web).
 - **Acessos** (ADM): botão *+ Novo acesso* cria login com e-mail e senha e escolhe o papel. Papel *Secretaria (só membros da igreja)* vê só Fichas e Banco de membros, sem GVV; entra em `cadastroadveccuritiba.site/login`. Supervisor geral vê GVVs e membros da igreja.
   Precisa rodar uma vez `supabase/acessos-email-senha-2026-12-22.sql` no SQL Editor.
 
+## App do membro (`/membro/`) e gestão da igreja
+
+- `membro/app.js`: app do membro (CPF + senha): notícias, agenda, check-in por QR/código, escalas, departamentos, perfil.
+- `membro/gestao.js`: departamentos, eventos, escala, notícias, radar de cores e cartão do membro. O mesmo arquivo roda no app (líder) e no painel `app.html` (equipe).
+- `membro/comum.js`: peças comuns, compressão de foto e leitura das escalas do sistema da mídia.
+- Banco: rodar uma vez `supabase/app-membro-2026-12-28.sql` (pode repetir). Plano em `docs/PLANO-APP-MEMBRO.md`.
+- Testes do banco (só em cópia local): `supabase/testes/app-membro.test.sql`.
+- Mudou algo em `membro/`? Suba o `?v=` nos HTML e em `membro/sw.js`, e a versão do cache em `membro/sw.js`.
+
 ## Deploy (Hostinger)
 Subir os arquivos em `public_html`. O app fica em `app.html`; o `index.php` entrega ele e troca a prévia do link
 (WhatsApp) conforme o domínio: `gvvadveccuritiba.online` = GVV; `cadastroadveccuritiba.site` (ou qualquer outro) =

@@ -6,7 +6,7 @@
    • Supabase    → nunca cacheia (dado precisa ser fresco); offline vira erro
                    tratado pela fila do app.
 */
-const VERSION = "gvv-v26";
+const VERSION = "gvv-v27";
 const SHELL = `${VERSION}-shell`;
 const ASSETS = `${VERSION}-assets`;
 
@@ -52,7 +52,7 @@ self.addEventListener("install", (e) => {
 self.addEventListener("activate", (e) => {
   e.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter((k) => !k.startsWith(VERSION)).map((k) => caches.delete(k)));
+    await Promise.all(keys.filter((k) => k.startsWith("gvv-") && !k.startsWith(VERSION)).map((k) => caches.delete(k)));
     await self.clients.claim();
   })());
 });
@@ -69,6 +69,7 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;                 // POST/PATCH nunca passam por aqui
   const url = new URL(req.url);
 
+  if (url.origin === self.location.origin && url.pathname.startsWith("/membro")) return; // app do membro tem service worker próprio
   if (isSupabase(url)) return;                      // dado sempre da rede
   if (isMapTile(url) || url.hostname === "tiles.openfreemap.org") return;                       // tiles: deixa o navegador cuidar
 

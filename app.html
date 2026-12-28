@@ -39,6 +39,10 @@
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
   <!-- Supabase -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- Gestão da igreja (compartilhada com o app do membro) -->
+  <link rel="stylesheet" href="/membro/ui.css?v=1" />
+  <script src="/membro/comum.js?v=1"></script>
+  <script src="/membro/gestao.js?v=1"></script>
   <!-- Chart.js (gráficos de pizza/barra no dashboard) -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
   <!-- Leaflet + OpenStreetMap (mapa dos GVVs) -->
@@ -793,7 +797,7 @@
     .cmf-head h1 span { color: var(--gvv-lime); }
     .cmf-head p { color: var(--mut); font-size: 15.5px; }
     .cmf-body { padding-bottom: 40px; }
-    .cmf-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; list-style: none; margin: 0 0 14px; padding: 0; }
+    .cmf-steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; list-style: none; margin: 0 0 14px; padding: 0; }
     .cmf-steps button { width: 100%; display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 12px; background: rgba(249,244,235,.06); color: var(--gvv-cream); border: 1px solid var(--ln); font-weight: 700; font-size: 13.5px; text-align: left; }
     .cmf-steps button:disabled { opacity: .55; cursor: default; }
     .cmf-steps .n { flex: none; width: 28px; height: 28px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: rgba(249,244,235,.12); font-family: var(--gvv-display); font-size: 17px; font-weight: 400; }
@@ -801,7 +805,7 @@
     .cmf-steps li.on .n { background: var(--gvv-lime); color: #000; }
     .cmf-steps li.ok .n { background: var(--gvv-lime); color: #000; }
     .cmf-steps .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    @media (max-width: 560px) { .cmf-steps { display: flex; } .cmf-steps li.on { flex: 1; } .cmf-steps li:not(.on) .t { display: none; } }
+    @media (max-width: 560px) { .cmf-steps { display: flex; gap: 6px; } .cmf-steps li.on { flex: 1; min-width: 0; } .cmf-steps li:not(.on) .t { display: none; } .cmf-steps button { padding: 7px; } }
     .cmf-card { background: rgba(0,0,0,.45); border: 1px solid var(--ln); border-radius: 20px; padding: 26px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
     @media (max-width: 560px) { .cmf-card { padding: 20px 16px; border-radius: 16px; } }
     .cmf-card-h { margin-bottom: 20px; padding-bottom: 16px; border-bottom: 1px solid var(--ln); }
@@ -838,7 +842,9 @@
     .cmf-btn { height: 54px; padding: 0 28px; border-radius: 12px; background: var(--gvv-lime); color: #000; font-family: var(--gvv-display); text-transform: uppercase; font-weight: 400; font-size: 22px; letter-spacing: .01em; border: none; transition: filter .15s, transform .1s; min-width: 160px; }
     .cmf-btn:hover { filter: brightness(1.06); } .cmf-btn:active { transform: translateY(1px); } .cmf-btn:disabled { opacity: .6; }
     .cmf-btn.ghost { background: transparent; color: var(--gvv-cream); border: 2px solid var(--ln); min-width: 0; }
-    @media (max-width: 560px) { .cmf-nav .cmf-btn:not(.ghost) { flex: 1; } }
+    @media (max-width: 560px) { .cmf-nav .cmf-btn:not(.ghost) { flex: 1; } .cmf-nav .cmf-btn { padding: 0 16px; white-space: nowrap; } }
+    .cmf-pic { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; } .cmf-pic > div:last-child { flex: 1; min-width: 220px; } .cmf-pic p { color: var(--mut); font-size: 15px; margin-bottom: 12px; }
+    .cmf-pic img, .cmf-pic .ph { width: 140px; height: 140px; border-radius: 50%; border: 4px solid var(--gvv-lime); object-fit: cover; } .cmf-pic .ph { display: grid; place-items: center; border-style: dashed; border-color: var(--ln); color: var(--mut); } .cmf-pic .cmf-btn { height: 48px; padding: 0 18px; font-size: 16px; }
     .cmf-fine { text-align: center; color: var(--mut); font-size: 13px; margin-top: 16px; }
     .cmf-done { margin-top: 12vh; text-align: center; padding: 40px 26px; }
     .cmf-done h1 { font-family: var(--gvv-display); text-transform: uppercase; font-weight: 400; font-size: 52px; line-height: 1; margin: 18px 0 10px; } .cmf-done p { color: var(--mut); font-size: 16px; margin-bottom: 24px; }
@@ -1395,9 +1401,10 @@
     PERMISSIONS.super_admin.push("acessos"); PERMISSIONS.pastor.push("acessos");
     ["super_admin","pastor","secretaria","administrativo","coordenador","lider"].forEach((r) => PERMISSIONS[r]?.push("membrosgvv"));
     ["super_admin","pastor","secretaria","administrativo","coordenador","lider","membro"].forEach((r) => PERMISSIONS[r]?.push("calendario"));
-    ["super_admin","pastor","secretaria","administrativo","coordenador","secretaria_igreja"].forEach((r) => PERMISSIONS[r]?.push("fichas", "bancomembros"));
-    // Secretaria da igreja: só fichas e banco de membros (nada de GVV)
-    PERMISSIONS.secretaria_igreja = ["fichas", "bancomembros"];
+    const CHURCH_MODS = ["fichas", "bancomembros", "radar", "igdeptos", "igeventos", "ignoticias"];
+    ["super_admin","pastor","secretaria","administrativo","coordenador","secretaria_igreja"].forEach((r) => PERMISSIONS[r]?.push(...CHURCH_MODS));
+    // Secretaria da igreja: só o lado dos membros (nada de GVV)
+    PERMISSIONS.secretaria_igreja = [...CHURCH_MODS];
     const can = (role, mod) => (PERMISSIONS[role] || []).includes(mod);
     const isMember = (role) => role === "membro";
 
@@ -14030,12 +14037,13 @@
       );
     };
 
-    /* Página pública /ficha — 4 passos, visual da igreja (roxo, claro). */
+    /* Página pública /ficha — 5 passos, visual GVV. */
     const CMF_STEPS = [
       { t: "Seus dados", d: "Documentos e informações pessoais", rows: [["full_name"], ["cpf", "birth_date"], ["rg", "rg_issuer", "rg_date"], ["sex", "email"], ["blood_type", "organ_donor"]] },
       { t: "Família", d: "Pais, estado civil e trabalho", rows: [["father_name"], ["mother_name"], ["marital_status", "wedding_date"], ["spouse_name"], ["spouse_member"], ["education", "profession"]] },
       { t: "Endereço", d: "Digite o CEP: o resto aparece sozinho", rows: [["cep", "uf"], ["street"], ["number", "complement"], ["neighborhood", "city"], ["mobile", "phone"]] },
       { t: "Vida na igreja", d: "Batismo, recebimento e igreja de origem", rows: [["baptism_date", "received_date"], ["origin_church"], ["guardian_name"], ["notes"]] },
+      { t: "Sua foto", d: "Foto do rosto e senha do app da igreja", rows: [] },
     ];
     const CMF_FIELD = Object.fromEntries(CM_ALL.map((x) => [x.k, x]));
     const cmStepError = (i, f) => {
@@ -14046,6 +14054,7 @@
       useEffect(() => { if (IS_CADASTRO) document.title = "Cadastro de Membros · ADVEC Curitiba"; }, []);
       const { f, set, setNone, cepMsg } = useCmForm(cmEmpty);
       const [step, setStep] = useState(0), [agree, setAgree] = useState(false);
+      const [pic, setPic] = useState(null), [pass, setPass] = useState("");
       const [busy, setBusy] = useState(false), [err, setErr] = useState(null), [done, setDone] = useState(false);
       const top = useRef(null);
       const goStep = (i) => { setErr(null); setStep(i); setTimeout(() => top.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 0); };
@@ -14058,15 +14067,18 @@
         ev.preventDefault();
         if (step < CMF_STEPS.length - 1) return next();
         for (let i = 0; i < CMF_STEPS.length; i++) { const e = cmStepError(i, f); if (e) { setStep(i); setErr(e); return; } }
+        if (!pic) { setErr(["photo", "Coloque uma foto do seu rosto."]); return; }
+        if (pass && pass.length < 6) { setErr(["pass", "A senha precisa de pelo menos 6 letras ou números."]); return; }
         if (!agree) { setErr(["agree", "Marque a declaração para enviar."]); return; }
         setBusy(true); setErr(null);
         try {
-          const { error } = await supabase.rpc("church_submit_member_form", { p: cmToPayload(f) });
+          const { error } = await supabase.rpc("church_submit_ficha", { p: { ...cmToPayload(f), photo: pic.photo, thumb: pic.thumb, app_password: pass } });
           if (error) throw error;
           setDone(true); window.scrollTo(0, 0);
         } catch (e2) { setErr(["", e2.message && !/fetch/i.test(e2.message) ? e2.message : "Não foi possível enviar agora. Confira a internet e tente de novo."]); }
         finally { setBusy(false); }
       };
+      const pick = async (camera) => { try { const p = await window.Advec.pickPhoto(camera); if (p) { setPic(p); setErr(null); } } catch (e) { setErr(["photo", e.message]); } };
       const control = (x) => {
         const v = f[x.k] ?? "", id = "cmf-" + x.k, bad = err && err[0] === x.k;
         if (x.type === "radio" || x.type === "yesno") {
@@ -14089,8 +14101,10 @@
             <div className="cmf-ok"><ICheck className="w-9 h-9" /></div>
             <h1>Ficha enviada!</h1>
             <p>Obrigado, <b>{f.full_name.split(" ")[0]}</b>. A secretaria vai conferir seus dados e confirmar seu cadastro de membro.</p>
+            {pass && <p>Depois da aprovação, entre no app com seu CPF e a senha que você criou.</p>}
             <div className="flex flex-wrap gap-2 justify-center">
-              <button type="button" className="cmf-btn" onClick={() => { location.href = IS_CADASTRO ? "/" : "/?p=ficha"; }}>Enviar outra ficha</button>
+              {pass && <button type="button" className="cmf-btn" onClick={() => { location.href = "/membro/"; }}>Abrir o app</button>}
+              <button type="button" className={"cmf-btn" + (pass ? " ghost" : "")} onClick={() => { location.href = IS_CADASTRO ? "/" : "/?p=ficha"; }}>Enviar outra ficha</button>
               {!IS_CADASTRO && <button type="button" className="cmf-btn ghost" onClick={() => gvvNavigate("")}>Voltar ao início</button>}
             </div>
             <p style={{ marginTop: 16, fontSize: 13.5 }}>Vai cadastrar alguém da família? Toque em "Enviar outra ficha".</p>
@@ -14105,7 +14119,7 @@
             <header className="cmf-head">
               <small>Recadastramento</small>
               <h1>Ficha de <span>membro</span></h1>
-              <p>Leva uns 3 minutos. Digite o CEP que o endereço aparece sozinho.</p>
+              <p>Leva uns 4 minutos. No fim, você tira uma foto do rosto.</p>
             </header>
           </div>
           <div className="cmf-wrap cmf-body" ref={top}>
@@ -14140,10 +14154,29 @@
                   );
                 })}
               </div>
+              {last && (<>
+                <div className="cmf-pic">
+                  {pic ? <img src={pic.photo} alt="Sua foto" /> : <div className="ph"><IUserPlus className="w-10 h-10" /></div>}
+                  <div>
+                    <p>Rosto de frente, bem iluminado, sem óculos escuros nem boné.</p>
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" className="cmf-btn" onClick={() => pick(true)}>{pic ? "Tirar outra" : "Tirar foto"}</button>
+                      <button type="button" className="cmf-btn ghost" onClick={() => pick(false)}>Escolher foto</button>
+                    </div>
+                    {err && err[0] === "photo" && <small className="cmf-err-f" role="alert">{err[1]}</small>}
+                  </div>
+                </div>
+                <div className="cmf-f" style={{ marginTop: 22 }}>
+                  <label htmlFor="cmf-pass">Senha para o app da igreja <em>opcional</em></label>
+                  <input id="cmf-pass" className={"cmf-in" + (err && err[0] === "pass" ? " bad" : "")} type="password" autoComplete="new-password" value={pass} onChange={(e) => { setPass(e.target.value); setErr(null); }} placeholder="Mínimo 6 letras ou números" />
+                  <small className="cmf-hint">Com o CPF e esta senha você entra no app: notícias, eventos, escalas e check-in. Funciona depois que a secretaria aprovar a ficha.</small>
+                  {err && err[0] === "pass" && <small className="cmf-err-f">{err[1]}</small>}
+                </div>
+              </>)}
               {last && (
                 <label className={`cmf-agree${err && err[0] === "agree" ? " bad" : ""}`}>
                   <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
-                  <span>Declaro que as informações prestadas são verdadeiras e de minha inteira responsabilidade.{cmMinor(f) ? " Como sou menor de idade, meu responsável autoriza este cadastro." : ""}</span>
+                  <span>Declaro que as informações prestadas são verdadeiras e de minha inteira responsabilidade, e autorizo a igreja a guardar meus dados e minha foto para cuidado pastoral e organização interna. A foto aparece para a liderança e para quem serve comigo.{cmMinor(f) ? " Como sou menor de idade, meu responsável autoriza este cadastro." : ""}</span>
                 </label>
               )}
               {err && (err[0] === "" || err[0] === "agree") && <p className="cmf-err" role="alert">{err[1]}</p>}
@@ -14152,7 +14185,7 @@
                 <button type="submit" className="cmf-btn" disabled={busy}>{busy ? "Enviando…" : last ? "Enviar ficha" : "Continuar"}</button>
               </div>
             </form>
-            <p className="cmf-fine">Seus dados ficam só com a secretaria da igreja.</p>
+            <p className="cmf-fine">Seus dados ficam só com a igreja. <a href="/membro/" style={{ color: "var(--gvv-lime)", fontWeight: 700 }}>Já sou cadastrado: abrir o app</a></p>
           </div>
         </div>
       );
@@ -14175,12 +14208,13 @@
     };
 
     /* Modal: ver / conferir / editar uma ficha ou um membro */
-    const CmSheet = ({ title, subtitle, initial, prev, onClose, actions }) => {
+    const CmSheet = ({ title, subtitle, initial, prev, onClose, actions, extra }) => {
       const form = useCmForm(() => cmFromRow(initial));
       return (
         <Modal open onClose={onClose} size="lg">
           <ModalHeader title={title} subtitle={subtitle} onClose={onClose} icon={IFile} right={<Button variant="outline" size="sm" onClick={() => cmPrint(form.f)}>🖨 Imprimir</Button>} />
           <div className="px-5 sm:px-6 py-5">
+            {extra}
             <CmFields f={form.f} set={form.set} setNone={form.setNone} cepMsg={form.cepMsg} prev={prev ? cmFromRow(prev) : null} />
           </div>
           <ModalFooter>{actions(form.f)}</ModalFooter>
@@ -14191,6 +14225,25 @@
     const cmTs = (s) => { const d = s ? new Date(s) : null; return d && !isNaN(d) ? d.toLocaleDateString("pt-BR") : "—"; };
     const cmNorm = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     const CM_LINK = () => location.origin + "/ficha";
+
+    /* Radar, departamentos, eventos e notícias: tela pronta em membro/gestao.js, a mesma do app */
+    const ChurchMgView = ({ view }) => {
+      const box = useRef(null);
+      useEffect(() => window.Advec.gestao(box.current, { sb: supabase, view }), [view]);
+      return <div ref={box} />;
+    };
+    /* Foto que veio com a ficha */
+    const CmFormPhoto = ({ id }) => {
+      const [x, setX] = useState(null);
+      useEffect(() => { let on = true; supabase.rpc("church_form_photo", { p_form: id }).then(({ data }) => on && setX(data)); return () => { on = false; }; }, [id]);
+      if (!x || (!x.photo && !x.login)) return null;
+      return (
+        <div className="flex items-center gap-4 mb-5">
+          {x.photo && <img src={x.photo} alt="Foto enviada na ficha" style={{ width: 120, height: 120 }} className="rounded-full object-cover" />}
+          <p className="text-sm txt-soft">{x.photo ? "Confira se a foto é mesmo do rosto da pessoa." : ""}{x.login && <><br /><b>Pediu acesso ao app:</b> o login é criado quando você aprovar.</>}</p>
+        </div>
+      );
+    };
 
     /* Painel: fichas a aprovar / aprovadas / recusadas */
     const ChurchFormsView = () => {
@@ -14272,7 +14325,7 @@
             </div>
           )}
           {open && (
-            <CmSheet key={open.id} initial={open.data} prev={open.kind === "atualizacao" ? prev : null} onClose={() => setOpen(null)}
+            <CmSheet key={open.id} extra={<CmFormPhoto id={open.id} />} initial={open.data} prev={open.kind === "atualizacao" ? prev : null} onClose={() => setOpen(null)}
               title={open.full_name}
               subtitle={`${open.kind === "atualizacao" ? "Atualização de cadastro" : "Novo cadastro"} · enviada em ${cmTs(open.created_at)}${open.status === "pendente" ? " · confira e corrija se precisar antes de aprovar" : ""}`}
               actions={(f) => open.status === "pendente" ? (<>
@@ -14293,14 +14346,22 @@
     const ChurchMembersDbView = () => {
       const toast = useToast();
       const [rows, setRows] = useState(null), [q, setQ] = useState(""), [status, setStatus] = useState("ativo"), [open, setOpen] = useState(null), [busy, setBusy] = useState(false);
+      const [info, setInfo] = useState({}), [thumbs, setThumbs] = useState({}), [n, setN] = useState(60);
+      const loadInfo = async () => {
+        const { data } = await supabase.rpc("church_radar"); if (!data) return;
+        setInfo(Object.fromEntries(data.people.map((p) => [p.id, p])));
+      };
       const load = async () => {
         const { data, error } = await supabase.from("church_members").select("*").order("full_name");
         if (error) { toast.error(/church_members/.test(error.message) ? "Rode o arquivo supabase/membros-ficha-2026-12-21.sql no Supabase." : error.message); setRows([]); return; }
         setRows(data || []);
       };
-      useEffect(() => { load(); }, []);
+      useEffect(() => { load(); loadInfo(); }, []);
       const qn = cmNorm(q.trim()), qd = q.replace(/\D/g, "");
       const list = (rows || []).filter((m) => (!status || m.status === status) && (!qn || cmNorm(m.full_name).includes(qn) || (qd.length >= 3 && (m.cpf.includes(qd) || (m.mobile + m.phone).replace(/\D/g, "").includes(qd)))));
+      const shown = list.slice(0, n), need = shown.filter((m) => info[m.id]?.has_photo && !(m.id in thumbs)).map((m) => m.id).join();
+      useEffect(() => { if (!need) return; const ids = need.split(","); supabase.rpc("church_thumbs", { p_ids: ids }).then(({ data }) => setThumbs((t) => ({ ...t, ...Object.fromEntries(ids.map((i) => [i, ""])), ...(data || {}) }))); }, [need]);
+      const card = (m) => window.Advec.memberCard(async (fn, args) => { const { data, error } = await supabase.rpc(fn, args || {}); if (error) throw error; return data; }, m.id, { onChange: () => { setThumbs(({ [m.id]: _, ...t }) => t); loadInfo(); } });
       const save = async (f) => {
         const v = cmValidate(f); if (v && !confirm(v + "\n\nSalvar mesmo assim?")) return;
         const p = cmToPayload(f);
@@ -14333,7 +14394,7 @@
             <Button variant="outline" size="sm" onClick={exportCsv} disabled={!list.length}>⬇ Exportar planilha</Button>
           </div>
           <div className="mm-card p-3 grid gap-3 sm:grid-cols-3">
-            <div className="sm:col-span-2"><Input label="Buscar nome, CPF ou celular" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Digite o nome…" autoFocus /></div>
+            <div className="sm:col-span-2"><Input label="Buscar nome, CPF ou celular" value={q} onChange={(e) => { setQ(e.target.value); setN(60); }} placeholder="Digite o nome…" autoFocus /></div>
             <Select label="Situação" value={status} onChange={setStatus} options={[{ value: "ativo", label: "Ativos" }, { value: "inativo", label: "Inativos" }, { value: "", label: "Todos" }]} />
           </div>
           {rows === null ? <p className="txt-muted">Carregando…</p> : !list.length ? (
@@ -14342,24 +14403,27 @@
             <>
               <p className="text-[13px] txt-muted">{list.length} {list.length === 1 ? "membro" : "membros"}</p>
               <div className="mm-card overflow-x-auto">
-                <table className="gvv-table"><thead><tr><th>Nome</th><th>Idade</th><th>Celular</th><th>Bairro</th><th>Estado civil</th><th>Atualizado</th></tr></thead>
-                  <tbody>{list.map((m) => (
+                <table className="gvv-table"><thead><tr><th>Nome</th><th>Situação</th><th>GVV e departamentos</th><th>Idade</th><th>Celular</th><th>Bairro</th><th></th></tr></thead>
+                  <tbody>{shown.map((m) => (
                     <tr key={m.id} className="cursor-pointer" onClick={() => setOpen(m)}>
-                      <td className="name" data-label="Nome"><span className="inline-flex items-center gap-2"><Avatar name={m.full_name} size={28} />{m.full_name}</span></td>
+                      <td className="name" data-label="Nome"><span className="inline-flex items-center gap-2"><Avatar name={m.full_name} size={36} photo={thumbs[m.id] || undefined} />{m.full_name}</span></td>
+                      <td data-label="Situação">{info[m.id] ? <span className="inline-flex items-center gap-2"><i style={{ width: 13, height: 13, borderRadius: "50%", background: window.Advec.TAGS[info[m.id].tag].c }} />{window.Advec.TAGS[info[m.id].tag].n}</span> : "—"}</td>
+                      <td data-label="GVV e departamentos">{info[m.id] ? [info[m.id].in_gvv ? "GVV" : "", ...info[m.id].depts].filter(Boolean).join(", ") || "Nenhum" : "—"}</td>
                       <td data-label="Idade">{cmAge(m.birth_date) ?? "—"}</td>
                       <td data-label="Celular">{m.mobile ? <a href={waLink(m.mobile, `Olá, ${m.full_name.split(" ")[0]}!`)} target="_blank" rel="noopener" onClick={(e) => e.stopPropagation()} className="text-emerald-500 font-semibold">{m.mobile}</a> : "—"}</td>
                       <td data-label="Bairro">{m.neighborhood || "—"}</td>
-                      <td data-label="Estado civil">{m.marital_status || "—"}</td>
-                      <td data-label="Atualizado">{cmTs(m.updated_at)}</td>
+                      <td><Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); card(m); }}>Acompanhar</Button></td>
                     </tr>
                   ))}</tbody></table>
               </div>
+              {list.length > n && <div className="text-center"><Button variant="outline" onClick={() => setN(n + 100)}>Mostrar mais</Button></div>}
             </>
           )}
           {open && (
             <CmSheet key={open.id} initial={open} onClose={() => setOpen(null)} title={open.full_name}
               subtitle={`${open.status === "ativo" ? "Membro ativo" : "Inativo"}${cmAge(open.birth_date) != null ? " · " + cmAge(open.birth_date) + " anos" : ""} · atualizado em ${cmTs(open.updated_at)}`}
               actions={(f) => (<>
+                <Button variant="outline" onClick={() => { const m = open; setOpen(null); card(m); }}>Foto, cor, GVV e acesso</Button>
                 <Button variant="ghost" onClick={toggle}>{open.status === "ativo" ? "Marcar inativo" : "Reativar"}</Button>
                 <Button variant="outline" onClick={() => setOpen(null)}>Fechar</Button>
                 <Button onClick={() => save(f)} disabled={busy}>Salvar alterações</Button>
@@ -14384,6 +14448,10 @@
       { section: "Membros da igreja", items: [
         { key: "fichas", label: "Fichas a aprovar", icon: IFile },
         { key: "bancomembros", label: "Banco de membros", icon: IBookOpen },
+        { key: "radar", label: "Radar da igreja", icon: IHeart },
+        { key: "igdeptos", label: "Departamentos", icon: IUsers },
+        { key: "igeventos", label: "Eventos e check-in", icon: ICalendar },
+        { key: "ignoticias", label: "Notícias", icon: IBell },
       ]},
       { section: "Meu espaço", items: [
         { key: "celula", label: "Meu GVV", icon: IHeart },
@@ -14413,7 +14481,7 @@
     const modColor = (k) => MOD_COLOR[k] || "#2456a6";
     const PAGE_TITLES = {
       inicio: "Início", dashboard: "Visão geral", membros: "Membros", departamentos: "Departamentos",
-      lideranca: "Liderança", presenca: "Presença", escala: "Escala", acessos: "Acessos", calendario: "Calendário dos GVVs", membrosgvv: "Membros dos GVVs", fichas: "Fichas de membro", bancomembros: "Banco de membros", cadastros: "Cadastros", celulas: "GVVs", mapageral: "Mapa · visão geral", interessados: "Interessados", kids: "Kids · Check-in", batismos: "Batismos",
+      lideranca: "Liderança", presenca: "Presença", escala: "Escala", acessos: "Acessos", calendario: "Calendário dos GVVs", membrosgvv: "Membros dos GVVs", fichas: "Fichas de membro", bancomembros: "Banco de membros", radar: "Radar da igreja", igdeptos: "Departamentos", igeventos: "Eventos e check-in", ignoticias: "Notícias", cadastros: "Cadastros", celulas: "GVVs", mapageral: "Mapa · visão geral", interessados: "Interessados", kids: "Kids · Check-in", batismos: "Batismos",
       discipulado: "Discipulado", celula: "Meu GVV", meudepartamento: "Meu departamento",
       minhapresenca: "Minha presença", meusfilhos: "Meus filhos", meudiscipulado: "Meu discipulado",
       meusdados: "Meus dados", financas: "Finanças",
@@ -16553,6 +16621,10 @@
           case "membrosgvv": return <GvvMembersView />;
           case "fichas": return <ChurchFormsView />;
           case "bancomembros": return <ChurchMembersDbView />;
+          case "radar": return <ChurchMgView key="radar" view="radar" />;
+          case "igdeptos": return <ChurchMgView key="igdeptos" view="departamentos" />;
+          case "igeventos": return <ChurchMgView key="igeventos" view="eventos" />;
+          case "ignoticias": return <ChurchMgView key="ignoticias" view="noticias" />;
           case "calendario": return <GvvCalendarView />;
           case "kids": return <KidsView profile={profile} data={data} />;
           case "presenca": return <AttendanceView profile={profile} data={data} />;
