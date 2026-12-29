@@ -831,7 +831,9 @@
     .cmf-seg button.on { background: var(--gvv-lime); border-color: var(--gvv-lime); color: #000; }
     .cmf-hint { margin-top: 6px; font-size: 12.5px; color: var(--mut); }
     .cmf-none { display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 14px; font-weight: 600; color: var(--gvv-cream); cursor: pointer; align-self: flex-start; }
-    .cmf-none input { width: 20px; height: 20px; accent-color: var(--gvv-lime); }
+    .cmf-f .cmf-none { align-items: center; margin-bottom: 0; }
+    .cmf-none input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--gvv-lime); }
+    .cmf-none span { margin: 0; padding: 0; line-height: 20px; }
     .cmf-in:disabled { background: rgba(249,244,235,.12); color: var(--gvv-cream); border-color: transparent; opacity: .8; }
     .cmf-err-f { margin-top: 6px; font-size: 13px; font-weight: 700; color: #ff9aa7; }
     .cmf-agree { display: flex; gap: 12px; align-items: flex-start; margin-top: 22px; padding: 14px 16px; border-radius: 14px; background: rgba(193,237,40,.1); border: 1.5px solid rgba(193,237,40,.35); font-size: 14.5px; line-height: 1.45; cursor: pointer; }
@@ -13887,7 +13889,8 @@
     const cmMinor = (f) => { const a = cmAge(f.birth_date); return a != null && a < 18; };
     /* Campos da ficha (mesma ordem do papel). yesno guarda "Sim"/"Não" na tela e true/false no banco. */
     /* Tudo obrigatório, menos o RG (número, órgão e data) e as observações.
-       "none" = caixinha "não possuo" embaixo do campo: marca e o campo conta como respondido. */
+       "none" = caixinha "não possuo" embaixo do campo: marca e o campo conta como respondido.
+       "est" = caixinha "data estimada": o campo vira só o ano; no banco fica 1º de janeiro + marca nas observações. */
     const CM_SECTIONS = [
       { title: "Informações", fields: [
         { k: "full_name", label: "Nome completo", span: true, req: true },
@@ -13916,7 +13919,7 @@
         { k: "mobile", label: "Celular (WhatsApp)", type: "phone", req: true },
       ]},
       { title: "Vida na igreja", fields: [
-        { k: "baptism_date", label: "Data do batismo", type: "date", req: true, none: { label: "Ainda não sou batizado(a)", value: "Não batizado(a)" } },
+        { k: "baptism_date", label: "Data do batismo", type: "date", req: true, est: { label: "Data estimada (sei só o ano)", mark: "[Batismo: ano estimado]" }, none: { label: "Não sou batizado(a)", value: "Não batizado(a)" } },
         { k: "received_date", label: "Data de recebimento", type: "date", req: true, hint: "Quando foi recebido(a) como membro", none: { label: "Não sei a data", value: "Data de recebimento não informada" } },
         { k: "origin_church", label: "Igreja de origem", span: true, req: true, none: { label: "Não vim de outra igreja", value: "Não possui" } },
         { k: "guardian_name", label: "Responsável (menor de idade)", span: true, when: cmMinor, req: true, hint: "Nome completo do pai, mãe ou responsável que autoriza" },
@@ -13928,6 +13931,7 @@
     const cmEmpty = () => Object.fromEntries(CM_ALL.map((x) => [x.k, x.k === "uf" ? "PR" : ""]));
     const cmNoneKey = (k) => "none:" + k;
     const cmMark = (x) => "[" + x.none.value + "]";
+    const cmEstKey = (k) => "est:" + k;
     /* banco/jsonb → tela */
     const cmFromRow = (r) => {
       const f = cmEmpty();
@@ -13943,6 +13947,10 @@
         if (x.type === "date") { if (!f[x.k] && f.notes.includes(cmMark(x))) f[cmNoneKey(x.k)] = true; f.notes = f.notes.replace(cmMark(x), ""); }
         else if (f[x.k].toLowerCase() === x.none.value.toLowerCase()) { f[cmNoneKey(x.k)] = true; f[x.k] = x.none.value; }
       });
+      CM_ALL.filter((x) => x.est && f.notes.includes(x.est.mark)).forEach((x) => {
+        if (f[x.k]) { f[cmEstKey(x.k)] = true; f[x.k] = f[x.k].slice(0, 4); }
+        f.notes = f.notes.replace(x.est.mark, "");
+      });
       f.notes = f.notes.replace(/^[\s·]+|[\s·]+$/g, "");
       return f;
     };
@@ -13954,9 +13962,11 @@
         if (CM_BOOL.includes(k)) v = v === "Sim" ? true : v === "Não" ? false : null;
         if (k === "cpf") v = v.replace(/\D/g, "");
         if (k === "email" && !f[cmNoneKey(k)]) v = v.toLowerCase();
+        if (f[cmEstKey(k)] && /^\d{4}$/.test(v)) v += "-01-01";
         p[k] = v;
       });
-      const marks = CM_ALL.filter((x) => x.none && x.type === "date" && f[cmNoneKey(x.k)]).map(cmMark);
+      const marks = [...CM_ALL.filter((x) => x.none && x.type === "date" && f[cmNoneKey(x.k)]).map(cmMark),
+        ...CM_ALL.filter((x) => x.est && f[cmEstKey(x.k)] && p[x.k]).map((x) => x.est.mark)];
       if (marks.length) p.notes = [marks.join(" "), p.notes].filter(Boolean).join(" · ");
       return p;
     };
@@ -13964,6 +13974,7 @@
       if (x.none && f[cmNoneKey(x.k)]) return x.none.value;
       const v = f[x.k];
       if (!v) return "";
+      if (x.est && f[cmEstKey(x.k)]) return v + " (ano estimado)";
       if (x.type === "date") return fmtDate(v);
       return v;
     };
@@ -13973,6 +13984,10 @@
       if (x.when && !x.when(f)) return null;
       if (x.none && f[cmNoneKey(x.k)]) return null;
       const v = String(f[x.k] ?? "").trim(), d = v.replace(/\D/g, "");
+      if (x.est && f[cmEstKey(x.k)]) {
+        const now = new Date().getFullYear(), born = +String(f.birth_date || "").slice(0, 4) || 1900;
+        return !/^\d{4}$/.test(v) ? "Escreva o ano com 4 números. Ex.: 2012." : +v > now || +v < born ? `O ano precisa ficar entre ${born} e ${now}.` : null;
+      }
       if (!v) return x.req ? ((["radio", "yesno", "select"].includes(x.type) ? "Escolha: " : "Preencha: ") + x.label.toLowerCase() + (x.none ? ` (ou marque "${x.none.label}")` : "") + ".") : null;
       if (["full_name", "mother_name", "father_name", "spouse_name", "guardian_name"].includes(x.k) && cmWords(v) < 2) return "Escreva o nome completo.";
       if (x.k === "cpf" && !cmCpfValid(v)) return "CPF inválido. Confira os números.";
@@ -14004,12 +14019,13 @@
           });
         }
       };
-      const setNone = (x, on) => setF((s) => ({ ...s, [cmNoneKey(x.k)]: on, [x.k]: on && x.type !== "date" ? x.none.value : "" }));
-      return { f, setF, set, setNone, cepMsg };
+      const setNone = (x, on) => setF((s) => ({ ...s, [cmNoneKey(x.k)]: on, [x.k]: on && x.type !== "date" ? x.none.value : "", [cmEstKey(x.k)]: false }));
+      const setEst = (x, on) => setF((s) => ({ ...s, [cmEstKey(x.k)]: on, [cmNoneKey(x.k)]: false, [x.k]: on ? String(s[x.k] || "").slice(0, 4) : "" }));
+      return { f, setF, set: (k) => (v) => set(k)(f[cmEstKey(k)] ? String(v).replace(/\D/g, "").slice(0, 4) : v), setNone, setEst, cepMsg };
     };
 
     /* Campos — variant "public" (visual GVV) ou "admin" (painel). prev = cadastro atual, mostra o que mudou. */
-    const CmFields = ({ f, set, setNone, variant = "admin", cepMsg, prev }) => {
+    const CmFields = ({ f, set, setNone, setEst, variant = "admin", cepMsg, prev }) => {
       const pub = variant === "public";
       const input = (x) => {
         const v = f[x.k] ?? "";
@@ -14022,6 +14038,7 @@
         }
         if (x.type === "select") return <select className={cls} value={v} onChange={(e) => set(x.k)(e.target.value)}><option value="">Selecione…</option>{x.options.map((o) => <option key={o} value={o}>{o}</option>)}</select>;
         if (x.type === "textarea") return <textarea className={cls + (pub ? " gvv-textarea" : "")} rows={3} {...common} />;
+        if (x.est && f[cmEstKey(x.k)]) return <input className={cls} type="text" inputMode="numeric" maxLength={4} {...common} placeholder="Ano. Ex.: 2012" autoComplete="off" />;
         const type = x.type === "date" ? "date" : x.type === "email" ? "email" : "text";
         const mode = ["cpf", "cep", "phone"].includes(x.type) ? "numeric" : undefined;
         return <input className={cls} type={type} inputMode={mode} {...common} autoComplete={x.type === "email" ? "email" : "off"} />;
@@ -14048,6 +14065,7 @@
                     <div key={x.k} className={x.span ? "sm:col-span-2" : ""}>
                       <label className="block text-[13px] font-semibold txt-soft mb-1.5">{label}{changed && <span className="ml-2 chip text-[11px]" style={{ background: "color-mix(in srgb, #d18b16 15%, var(--surface))", color: "#b87800" }}>mudou</span>}</label>
                       {input(x)}
+                      {x.est && setEst && <label className="flex items-center gap-2 mt-1.5 text-[13px] txt-soft cursor-pointer"><input type="checkbox" checked={!!f[cmEstKey(x.k)]} onChange={(e) => setEst(x, e.target.checked)} />{x.est.label}</label>}
                       {x.none && setNone && <label className="inline-flex items-center gap-2 mt-1.5 text-[13px] txt-soft cursor-pointer"><input type="checkbox" checked={!!f[cmNoneKey(x.k)]} onChange={(e) => setNone(x, e.target.checked)} />{x.none.label}</label>}
                       {changed && <p className="text-[12px] txt-faint mt-1">Antes: {before || "(vazio)"}</p>}
                       {x.type === "cep" && cepMsg && <p className="text-[12px] txt-faint mt-1">{cepMsg}</p>}
@@ -14076,7 +14094,7 @@
     };
     const ChurchMemberForm = () => {
       useEffect(() => { if (IS_CADASTRO) document.title = "Cadastro de Membros · ADVEC Curitiba"; }, []);
-      const { f, set, setNone, cepMsg } = useCmForm(cmEmpty);
+      const { f, set, setNone, setEst, cepMsg } = useCmForm(cmEmpty);
       const [step, setStep] = useState(0), [agree, setAgree] = useState(false);
       const [pic, setPic] = useState(null), [pass, setPass] = useState("");
       const [busy, setBusy] = useState(false), [err, setErr] = useState(null), [done, setDone] = useState(false);
@@ -14113,6 +14131,7 @@
         const p = { id, value: off && x.type === "date" ? "" : v, disabled: off, "aria-invalid": bad || undefined, className: "cmf-in" + (bad ? " bad" : ""), onChange: (e) => { set(x.k)(e.target.value); if (bad) setErr(null); } };
         if (x.type === "select") return <select {...p} className={p.className + (v ? "" : " empty")}><option value="">Selecione</option>{x.options.map((o) => <option key={o} value={o}>{o}</option>)}</select>;
         if (x.type === "textarea") return <textarea {...p} rows={3} placeholder="Opcional" />;
+        if (x.est && f[cmEstKey(x.k)]) return <input {...p} type="text" inputMode="numeric" maxLength={4} placeholder="Ano. Ex.: 2012" autoComplete="off" />;
         const ph = x.ph || { cpf: "000.000.000-00", cep: "00000-000", phone: "(41) 99999-9999", email: "seuemail@exemplo.com" }[x.type] || "";
         return <input {...p} type={x.type === "date" ? "date" : x.type === "email" ? "email" : "text"} placeholder={ph}
           inputMode={["cpf", "cep", "phone"].includes(x.type) ? "numeric" : x.type === "email" ? "email" : undefined}
@@ -14168,6 +14187,7 @@
                         <div key={x.k} className="cmf-f">
                           <label htmlFor={"cmf-" + x.k}>{x.label}{x.req ? <i> *</i> : <em>opcional</em>}</label>
                           {control(x)}
+                          {x.est && <label className="cmf-none"><input type="checkbox" checked={!!f[cmEstKey(x.k)]} onChange={(e) => { setEst(x, e.target.checked); setErr(null); }} /><span>{x.est.label}</span></label>}
                           {x.none && <label className="cmf-none"><input type="checkbox" checked={!!f[cmNoneKey(x.k)]} onChange={(e) => { setNone(x, e.target.checked); setErr(null); }} /><span>{x.none.label}</span></label>}
                           {x.k === "cep" && cepMsg && <small className="cmf-hint">{cepMsg}</small>}
                           {x.hint && <small className="cmf-hint">{x.hint}</small>}
@@ -14239,7 +14259,7 @@
           <ModalHeader title={title} subtitle={subtitle} onClose={onClose} icon={IFile} right={<Button variant="outline" size="sm" onClick={() => cmPrint(form.f)}>🖨 Imprimir</Button>} />
           <div className="px-5 sm:px-6 py-5">
             {extra}
-            <CmFields f={form.f} set={form.set} setNone={form.setNone} cepMsg={form.cepMsg} prev={prev ? cmFromRow(prev) : null} />
+            <CmFields f={form.f} set={form.set} setNone={form.setNone} setEst={form.setEst} cepMsg={form.cepMsg} prev={prev ? cmFromRow(prev) : null} />
           </div>
           <ModalFooter>{actions(form.f)}</ModalFooter>
         </Modal>
