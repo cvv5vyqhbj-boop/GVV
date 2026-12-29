@@ -19,7 +19,7 @@
 .ag-modal { width: 100%; max-width: 520px; max-height: calc(100dvh - 28px); overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; outline: none; }
 .ag-modal.wide { max-width: 860px; }
 .ag-modal > header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 12px 12px 20px; background: var(--surface); border-bottom: 1px solid var(--line); }
-.ag-modal > header h3 { font-family: Anton, sans-serif; font-weight: 400; font-size: 24px; line-height: 1.1; text-transform: uppercase; }
+.ag-modal > header h3 { font-family: Anton, sans-serif; font-weight: 400; font-size: 24px; line-height: 1.18; text-transform: uppercase; }
 .ag-mb { padding: 18px 20px 20px; }
 .ag-acts { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; margin-top: 18px; }
 .ag-f { display: grid; gap: 14px; }
@@ -39,7 +39,7 @@ textarea.ag-in { min-height: 110px; resize: vertical; }
 
 /* Gestão */
 .ag-top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
-.ag-top h2 { font-family: Anton, sans-serif; font-weight: 400; font-size: 30px; line-height: 1.1; text-transform: uppercase; }
+.ag-top h2 { font-family: Anton, sans-serif; font-weight: 400; font-size: 30px; line-height: 1.18; text-transform: uppercase; }
 .ag-top p { margin: 4px 0 0; color: var(--muted); max-width: 62ch; }
 .ag-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 16px; }
 .ag-tabs button { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 8px 15px; font-weight: 700; min-height: 40px; }

@@ -2,7 +2,7 @@
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 400 16px/1.5 "Inter Tight", system-ui, sans-serif; min-height: 100dvh; }
-h1, h2 { font-family: Anton, "Arial Narrow", sans-serif; font-weight: 400; text-transform: uppercase; line-height: 1.08; margin: 0; }
+h1, h2 { font-family: Anton, "Arial Narrow", sans-serif; font-weight: 400; text-transform: uppercase; line-height: 1.18; margin: 0; }
 button { font: inherit; color: inherit; cursor: pointer; } a { color: #8fbbff; }
 input, select, textarea { color-scheme: dark; }
 .top { position: sticky; top: 0; z-index: 20; background: var(--bg); border-bottom: 1px solid var(--line); padding: calc(10px + env(safe-area-inset-top)) 16px 10px; }
