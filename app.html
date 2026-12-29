@@ -844,7 +844,7 @@
     .cmf-btn { height: 54px; padding: 0 28px; border-radius: 12px; background: var(--gvv-lime); color: #000; font-family: var(--gvv-display); text-transform: uppercase; font-weight: 400; font-size: 22px; letter-spacing: .01em; border: none; transition: filter .15s, transform .1s; min-width: 160px; }
     .cmf-btn:hover { filter: brightness(1.06); } .cmf-btn:active { transform: translateY(1px); } .cmf-btn:disabled { opacity: .6; }
     .cmf-btn.ghost { background: transparent; color: var(--gvv-cream); border: 2px solid var(--ln); min-width: 0; }
-    @media (max-width: 560px) { .cmf-nav .cmf-btn:not(.ghost) { flex: 1; } .cmf-nav .cmf-btn { padding: 0 16px; white-space: nowrap; } }
+    @media (max-width: 560px) { .cmf-nav > span:empty { display: none; } .cmf-nav .cmf-btn:not(.ghost) { flex: 1; } .cmf-nav .cmf-btn { padding: 0 16px; white-space: nowrap; } }
     .cmf-pic { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; } .cmf-pic > div:last-child { flex: 1; min-width: 220px; } .cmf-pic p { color: var(--mut); font-size: 15px; margin-bottom: 12px; }
     .cmf-pic img, .cmf-pic .ph { width: 140px; height: 140px; border-radius: 50%; border: 4px solid var(--gvv-lime); object-fit: cover; } .cmf-pic .ph { display: grid; place-items: center; border-style: dashed; border-color: var(--ln); color: var(--mut); } .cmf-pic .cmf-btn { height: 48px; padding: 0 18px; font-size: 16px; }
     .cmf-fine { text-align: center; color: var(--mut); font-size: 13px; margin-top: 16px; }
@@ -13888,14 +13888,13 @@
     const cmMarried = (f) => /casad|união/i.test(f.marital_status || "");
     const cmMinor = (f) => { const a = cmAge(f.birth_date); return a != null && a < 18; };
     /* Campos da ficha (mesma ordem do papel). yesno guarda "Sim"/"Não" na tela e true/false no banco. */
-    /* Tudo obrigatório, menos o RG (número, órgão e data) e as observações.
+    /* Tudo obrigatório, menos as observações. RG saiu da ficha (dez/2026); quem já tinha continua com ele guardado no banco.
        "none" = caixinha "não possuo" embaixo do campo: marca e o campo conta como respondido.
        "est" = caixinha "data estimada": o campo vira só o ano; no banco fica 1º de janeiro + marca nas observações. */
     const CM_SECTIONS = [
       { title: "Informações", fields: [
         { k: "full_name", label: "Nome completo", span: true, req: true },
-        { k: "rg", label: "RG" }, { k: "rg_issuer", label: "Órgão emissor", ph: "Ex.: SSP/PR" },
-        { k: "rg_date", label: "Data de emissão", type: "date" }, { k: "cpf", label: "CPF", type: "cpf", req: true },
+        { k: "cpf", label: "CPF", type: "cpf", req: true },
         { k: "email", label: "E-mail", type: "email", req: true, none: { label: "Não tenho e-mail", value: "Não possui" } },
         { k: "birth_date", label: "Data de nascimento", type: "date", req: true },
         { k: "sex", label: "Sexo", type: "radio", options: ["Masculino", "Feminino"], req: true },
@@ -14081,7 +14080,7 @@
 
     /* Página pública /ficha — 5 passos, visual GVV. */
     const CMF_STEPS = [
-      { t: "Seus dados", d: "Documentos e informações pessoais", rows: [["full_name"], ["cpf", "birth_date"], ["rg", "rg_issuer", "rg_date"], ["sex", "email"], ["blood_type", "organ_donor"]] },
+      { t: "Seus dados", d: "CPF e informações pessoais", rows: [["full_name"], ["cpf", "birth_date"], ["sex", "email"], ["blood_type", "organ_donor"]] },
       { t: "Família", d: "Pais, estado civil e trabalho", rows: [["father_name"], ["mother_name"], ["marital_status", "wedding_date"], ["spouse_name"], ["spouse_member"], ["education", "profession"]] },
       { t: "Endereço", d: "Digite o CEP: o resto aparece sozinho", rows: [["cep", "uf"], ["street"], ["number", "complement"], ["neighborhood", "city"], ["mobile", "phone"]] },
       { t: "Vida na igreja", d: "Batismo, recebimento e igreja de origem", rows: [["baptism_date", "received_date"], ["origin_church"], ["guardian_name"], ["notes"]] },
@@ -14182,7 +14181,7 @@
                   const fs = row.map((k) => CMF_FIELD[k]).filter((x) => !x.when || x.when(f));
                   if (!fs.length) return null;
                   return (
-                    <div key={row.join()} className={`cmf-row c${fs.length}${row.includes("cep") ? " cep" : ""}${row.includes("rg") ? " rg" : ""}`}>
+                    <div key={row.join()} className={`cmf-row c${fs.length}${row.includes("cep") ? " cep" : ""}`}>
                       {fs.map((x) => (
                         <div key={x.k} className="cmf-f">
                           <label htmlFor={"cmf-" + x.k}>{x.label}{x.req ? <i> *</i> : <em>opcional</em>}</label>
@@ -14307,7 +14306,10 @@
       const approve = async (f) => {
         const v = cmValidate(f); if (v && !confirm(v + "\n\nAprovar mesmo assim?")) return;
         setBusy(true);
-        const { error } = await supabase.rpc("church_approve_member_form", { p_form: open.id, p_data: cmToPayload(f) });
+        // RG não aparece mais na ficha: manda o que já estava guardado, senão a aprovação apagaria
+        const old = prev || (open.member_id ? (await supabase.from("church_members").select("rg,rg_issuer,rg_date").eq("id", open.member_id).maybeSingle()).data : null) || {};
+        const rg = Object.fromEntries(["rg", "rg_issuer", "rg_date"].map((k) => [k, open.data?.[k] || old[k] || ""]));
+        const { error } = await supabase.rpc("church_approve_member_form", { p_form: open.id, p_data: { ...rg, ...cmToPayload(f) } });
         setBusy(false);
         if (error) return toast.error(error.message);
         toast.success(open.kind === "atualizacao" ? "Cadastro atualizado no banco de membros." : "Membro aprovado e cadastrado.");
