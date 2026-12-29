@@ -1943,6 +1943,12 @@
       return { online, pending };
     };
 
+    /* Consultas de 4 em 4: o banco atende poucas ao mesmo tempo */
+    const poucasPorVez = async (qs, n = 4) => {
+      const out = [];
+      for (let i = 0; i < qs.length; i += n) out.push(...await Promise.all(qs.slice(i, i + n)));
+      return out;
+    };
     const useData = (profile) => {
       const [departments, setDepartments] = useState([]);
       const [members, setMembers] = useState([]);
@@ -1967,9 +1973,9 @@
          aparece vazia e ninguém descobre o motivo. */
       const [missingTables, setMissingTables] = useState([]);
 
-      const load = useCallback(async () => {
+      const loadNow = useCallback(async () => {
         if (!profile) return;
-        const [dep, mem, fin, evt, prof, sup, cel, att, cme, kd, kg, kr, kc, bap, vol, dis, dme] = await Promise.all([
+        const [dep, mem, fin, evt, prof, sup, cel, att, cme, kd, kg, kr, kc, bap, vol, dis, dme] = await poucasPorVez([
           supabase.from("departments").select("*").order("name"),
           supabase.from("members").select("*").order("full_name"),
           supabase.from("finance_entries").select("*").order("date", { ascending: false }),
@@ -1997,48 +2003,68 @@
         [["volunteer_slots", vol], ["discipleships", dis], ["discipleship_meetings", dme]]
           .forEach(([nome, r]) => { if (r.error && /does not exist|42P01/i.test(r.error.message || "")) faltando.push(nome); });
         setMissingTables(faltando);
-        setDepartments(dep.data || []);
-        setMembers(mem.data || []);
-        setFinance(fin.data || []);
-        setEvents(evt.data || []);
-        setProfiles(prof.data || []);
-        setSuppliers(sup.data || []);
-        setCells(cel.data || []);
-        setAttendance(att.data || []);
-        setCellMeetings(cme.data || []);
-        setKids(kd.data || []);
-        setKidGuardians(kg.data || []);
-        setKidsRooms(kr.data || []);
-        setKidCheckins(kc.data || []);
-        setBaptisms(bap.data || []);
-        setVolunteerSlots(vol.data || []);
-        setDiscipleships(dis.data || []);
-        setDiscipleMeetings(dme.data || []);
+        // Banco falhou? Mantém o que já está na tela em vez de mostrar tudo vazio.
+        const put = (set, r) => { if (!r.error) set(r.data || []); };
+        put(setDepartments, dep);
+        put(setMembers, mem);
+        put(setFinance, fin);
+        put(setEvents, evt);
+        put(setProfiles, prof);
+        put(setSuppliers, sup);
+        put(setCells, cel);
+        put(setAttendance, att);
+        put(setCellMeetings, cme);
+        put(setKids, kd);
+        put(setKidGuardians, kg);
+        put(setKidsRooms, kr);
+        put(setKidCheckins, kc);
+        put(setBaptisms, bap);
+        put(setVolunteerSlots, vol);
+        put(setDiscipleships, dis);
+        put(setDiscipleMeetings, dme);
         setLoading(false);
       }, [profile]);
+
+      /* Uma leitura de cada vez. Pediu de novo no meio? Faz só mais uma no fim.
+         Sem isso, com o banco lento as leituras se empilhavam e prendiam todas as conexões. */
+      const fila = useRef({ rodando: null, denovo: false, ultima: 0 });
+      const load = useCallback(() => {
+        const q = fila.current;
+        if (q.rodando) { q.denovo = true; return q.rodando; }
+        q.rodando = (async () => {
+          try { do { q.denovo = false; await loadNow(); } while (q.denovo); }
+          finally { q.rodando = null; q.ultima = Date.now(); }
+        })();
+        return q.rodando;
+      }, [loadNow]);
 
       useEffect(() => {
         if (!profile) return;
         load();
+        // Aba escondida não consulta o banco; ao voltar, atualiza se passou de 1 minuto.
+        let espera = null;
+        const mudou = () => { if (document.hidden) { fila.current.ultima = 0; return; } clearTimeout(espera); espera = setTimeout(load, 2500); };
+        const voltou = () => { if (!document.hidden && Date.now() - fila.current.ultima > 60000) load(); };
+        document.addEventListener("visibilitychange", voltou);
         const ch = supabase.channel("erp-" + Date.now())
-          .on("postgres_changes", { event: "*", schema: "public", table: "members" }, load)
-          .on("postgres_changes", { event: "*", schema: "public", table: "departments" }, load)
-          .on("postgres_changes", { event: "*", schema: "public", table: "finance_entries" }, load)
-          .on("postgres_changes", { event: "*", schema: "public", table: "events" }, load)
-          .on("postgres_changes", { event: "*", schema: "public", table: "profiles" }, load)
-          .on("postgres_changes", { event: "*", schema: "public", table: "suppliers" }, load)
-          .on("postgres_changes", { event: "*", schema: "public", table: "cells" }, load)
-          .on("postgres_changes", { event: "*", schema: "public", table: "attendance" }, load)
-          .on("postgres_changes", { event: "*", schema: "public", table: "cell_meetings" }, load)
-          .on("postgres_changes", { event: "*", schema: "public", table: "kids" }, load)
-          .on("postgres_changes", { event: "*", schema: "public", table: "kid_guardians" }, load)
-          .on("postgres_changes", { event: "*", schema: "public", table: "kid_checkins" }, load)
-          .on("postgres_changes", { event: "*", schema: "public", table: "baptism_candidates" }, load)
-          .on("postgres_changes", { event: "*", schema: "public", table: "discipleships" }, load)
-          .on("postgres_changes", { event: "*", schema: "public", table: "discipleship_meetings" }, load)
+          .on("postgres_changes", { event: "*", schema: "public", table: "members" }, mudou)
+          .on("postgres_changes", { event: "*", schema: "public", table: "departments" }, mudou)
+          .on("postgres_changes", { event: "*", schema: "public", table: "finance_entries" }, mudou)
+          .on("postgres_changes", { event: "*", schema: "public", table: "events" }, mudou)
+          .on("postgres_changes", { event: "*", schema: "public", table: "profiles" }, mudou)
+          .on("postgres_changes", { event: "*", schema: "public", table: "suppliers" }, mudou)
+          .on("postgres_changes", { event: "*", schema: "public", table: "cells" }, mudou)
+          .on("postgres_changes", { event: "*", schema: "public", table: "attendance" }, mudou)
+          .on("postgres_changes", { event: "*", schema: "public", table: "cell_meetings" }, mudou)
+          .on("postgres_changes", { event: "*", schema: "public", table: "kids" }, mudou)
+          .on("postgres_changes", { event: "*", schema: "public", table: "kid_guardians" }, mudou)
+          .on("postgres_changes", { event: "*", schema: "public", table: "kid_checkins" }, mudou)
+          .on("postgres_changes", { event: "*", schema: "public", table: "baptism_candidates" }, mudou)
+          .on("postgres_changes", { event: "*", schema: "public", table: "discipleships" }, mudou)
+          .on("postgres_changes", { event: "*", schema: "public", table: "discipleship_meetings" }, mudou)
           .subscribe();
-        const poll = setInterval(load, 30000);
-        return () => { clearInterval(poll); supabase.removeChannel(ch); };
+        const poll = setInterval(() => { if (!document.hidden) load(); }, 180000);
+        return () => { clearInterval(poll); clearTimeout(espera); document.removeEventListener("visibilitychange", voltou); supabase.removeChannel(ch); };
       }, [profile, load]);
 
       const crud = (table, setter) => ({
@@ -14091,6 +14117,7 @@
       for (const k of CMF_STEPS[i].rows.flat()) { const e = cmFieldError(CMF_FIELD[k], f); if (e) return [k, e]; }
       return null;
     };
+    const cmBusy = (e) => /^PGRST00|^57|^53/.test(e.code || "") || /connection pool|timed? ?out|timeout|schema cache|upstream/i.test(e.message || "");
     const ChurchMemberForm = () => {
       useEffect(() => { if (IS_CADASTRO) document.title = "Cadastro de Membros · ADVEC Curitiba"; }, []);
       const { f, set, setNone, setEst, cepMsg } = useCmForm(cmEmpty);
@@ -14112,8 +14139,15 @@
         if (!agree) { setErr(["agree", "Marque a declaração para enviar."]); return; }
         setBusy(true); setErr(null);
         try {
-          const { error } = await supabase.rpc("church_submit_ficha", { p: { ...cmToPayload(f), photo: pic.photo, thumb: pic.thumb } });
-          if (error) throw error;
+          // Banco cheio é passageiro: espera e tenta de novo (o banco não duplica a ficha do mesmo CPF)
+          const p = { ...cmToPayload(f), photo: pic.photo, thumb: pic.thumb };
+          for (let n = 0; ; n++) {
+            const { error } = await supabase.rpc("church_submit_ficha", { p });
+            if (!error) break;
+            if (!cmBusy(error)) throw error;
+            if (n >= 2) throw new Error("O sistema está ocupado agora. Seus dados continuam aqui: não feche esta página e toque em Enviar ficha de novo em alguns minutos.");
+            await new Promise((ok) => setTimeout(ok, 3000 * (n + 1)));
+          }
           setDone(true); window.scrollTo(0, 0);
         } catch (e2) { setErr(["", e2.message && !/fetch/i.test(e2.message) ? e2.message : "Não foi possível enviar agora. Confira a internet e tente de novo."]); }
         finally { setBusy(false); }
