@@ -1,0 +1,7 @@
+<FilesMatch "\.html$">
+  Header set Cache-Control "no-cache"
+</FilesMatch>
+<FilesMatch "\.mjs$">
+  Require all denied
+</FilesMatch>
+RedirectMatch 404 ^/midia/fonte(/|$)

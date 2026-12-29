@@ -51,3 +51,12 @@ Departamentos copiados do sistema da mídia. As escalas da mídia aparecem no ap
 
 ## App de celular
 `/membro` é uma página leve e separada, já instalável (PWA). Próximo passo: notificação push e empacotar para as lojas.
+
+## Mídia integrada (29/12/2026)
+
+- Endereço: `/midia/`, com o mesmo login da igreja (equipe por e-mail, membro por CPF). Sem senha própria.
+- Banco: `supabase/midia-integrada-2026-12-29.sql` (tabelas `midia_*`), rodar depois de `app-membro-2026-12-28.sql`. Testes em `supabase/testes/midia.test.sql`.
+- Tela: editar `midia/fonte/index.html` e gerar com `node midia/montar.mjs`.
+- Dados antigos: Mídia → Configurações → Trazer dados. Copia sem senhas e pode repetir.
+- Ainda no projeto antigo: envio de WhatsApp, IA de artes e os arquivos já enviados. Não apagar o projeto antigo antes de trazer essas três coisas.
+- Entrada do sistema: quem vê mais de uma área escolhe em `/?areas=1`, e o menu mostra só a área escolhida.

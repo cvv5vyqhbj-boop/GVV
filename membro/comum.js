@@ -139,12 +139,6 @@
   A.script = (src) => (scripts[src] = scripts[src] || new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => { delete scripts[src]; no(new Error("Não consegui carregar.")); }; document.head.appendChild(s); }));
   A.qr = async (text) => { if (!window.qrcode) await A.script(new URL("qrcode.js", base).href); const q = window.qrcode(0, "M"); q.addData(text); q.make(); return { __h: q.createSvgTag({ cellSize: 8, margin: 2, scalable: true }) }; };
 
-  /* ---------- Ligação com o sistema da mídia (midiaadvec.site), só leitura ---------- */
-  A.media = async (path) => {
-    if (!window.MM_CONFIG) await A.script("https://midiaadvec.site/config.js");
-    const c = window.MM_CONFIG; if (!c) throw new Error("Sistema da mídia fora do ar.");
-    const r = await fetch(`${c.supabaseUrl}/rest/v1/${path}`, { headers: { apikey: c.supabaseAnonKey } }); if (!r.ok) throw new Error("Sistema da mídia não respondeu."); return r.json();
-  };
   A.MEDIA_AREAS = { video: "Vídeo", edicao: "Edição", fotografia: "Fotografia", storys: "Storys", criacao: "Criação", telao: "Telão", corte: "Corte", transmissao: "Transmissão", letra: "Letra", camera1: "Câmera 1", camera2: "Câmera 2", camera3: "Câmera 3", grua: "Grua" };
   A.APP_URL = "https://cadastroadveccuritiba.site/membro/";
   A.rpc = (sb) => async (fn, args) => { const { data, error } = await sb.rpc(fn, args || {}); if (error) throw error; return data; };

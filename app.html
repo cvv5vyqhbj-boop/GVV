@@ -40,9 +40,9 @@
   <!-- Supabase -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <!-- Gestão da igreja (compartilhada com o app do membro) -->
-  <link rel="stylesheet" href="/membro/ui.css?v=2" />
-  <script src="/membro/comum.js?v=2"></script>
-  <script src="/membro/gestao.js?v=2"></script>
+  <link rel="stylesheet" href="/membro/ui.css?v=3" />
+  <script src="/membro/comum.js?v=3"></script>
+  <script src="/membro/gestao.js?v=3"></script>
   <!-- Chart.js (gráficos de pizza/barra no dashboard) -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
   <!-- Leaflet + OpenStreetMap (mapa dos GVVs) -->
@@ -1285,6 +1285,23 @@
     .gvv-ed-h { font-family: var(--gvv-display); text-transform: uppercase; font-size: 18px; margin: 18px 0 8px; color: var(--gvv-blue); }
     .gvv-resp { margin-top: 6px; display:inline-block; font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 99px; background: rgba(193,237,40,.15); border: 1px solid rgba(193,237,40,.4); }
   </style>
+  <style>
+    .area-pick { min-height: 100dvh; background: #000; color: #F9F4EB; padding: 22px max(clamp(18px, 5vw, 64px), calc((100vw - 1120px) / 2)) 40px; }
+    body:has(.area-pick) { background: #000; }
+    .area-pick header { display: flex; align-items: center; gap: 12px; font-size: 15px; }
+    .area-pick header button { margin-left: auto; min-height: 44px; padding: 0 14px; color: #F9F4EB; border: 1px solid rgba(249,244,235,.28); border-radius: 12px; font-weight: 600; }
+    .area-pick h1 { font-family: "Arlen", "Anton", Impact, sans-serif; font-weight: 400; font-size: clamp(40px, 7vw, 76px); line-height: 1.04; margin: clamp(26px, 6vh, 60px) 0 8px; }
+    .area-pick p { color: rgba(249,244,235,.74); font-size: 17px; margin-bottom: 26px; }
+    .area-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+    .area-grid button { position: relative; text-align: left; border-radius: 22px; padding: 20px; min-height: 172px; display: flex; flex-direction: column; justify-content: space-between; gap: 18px; transition: transform .16s; }
+    .area-grid button:hover { transform: translateY(-3px); }
+    .area-grid b { display: block; font-family: "Arlen", "Anton", Impact, sans-serif; font-weight: 400; font-size: 29px; line-height: 1.1; }
+    .area-grid small { display: block; font-size: 15px; margin-top: 5px; opacity: .86; }
+    .area-grid i { position: absolute; top: 18px; right: 18px; font-style: normal; font-size: 13.5px; font-weight: 700; background: #000; color: #C1ED28; border-radius: 99px; padding: 6px 12px; }
+    .area-swap { display: flex; align-items: center; gap: 10px; margin: 12px 12px 0; padding: 0 12px; min-height: 44px; border: 1px solid var(--line-strong, var(--line)); border-radius: 12px; font-size: 14.5px; font-weight: 600; color: var(--fg); }
+    @media (max-width: 640px) { .area-grid button { min-height: 0; flex-direction: row; align-items: center; justify-content: flex-start; padding: 18px; } .area-grid b { font-size: 23px; } .area-grid small { font-size: 14px; } .area-grid svg { flex: none; } .area-grid i { position: static; order: 3; margin-left: auto; text-align: center; font-size: 12.5px; } }
+    @media (prefers-reduced-motion: reduce) { .area-grid button { transition: none; } }
+  </style>
 </head>
 <body>
   <div id="root"></div>
@@ -1300,7 +1317,7 @@
     const SUPABASE_URL = "https://ctchnsskqaouihvdjlhv.supabase.co"; // banco próprio do GVV
     const SUPABASE_ANON_KEY = "sb_publishable_bhywhFW2ArOtysW4hBTmgg_-uMC1Op_";
 
-    const ARTES_URL = "https://midiaadvec.site"; // app de artes (Solicitação à mídia)
+    const ARTES_URL = "/midia/?como=equipe"; // sistema da mídia (mesmo login)
 
     const CONFIGURED = !SUPABASE_URL.includes("COLE_AQUI") && !SUPABASE_ANON_KEY.includes("COLE_AQUI");
     const supabase = CONFIGURED ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
@@ -1343,6 +1360,8 @@
       </svg>
     );
     const ISpinner = (p) => <Icon {...p}><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="7.76" y2="7.76"/><line x1="16.24" y1="16.24" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/><line x1="4.93" y1="19.07" x2="7.76" y2="16.24"/><line x1="16.24" y1="7.76" x2="19.07" y2="4.93"/></Icon>;
+    const ICamera = (p) => <Icon {...p}><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></Icon>;
+    const IGrid4 = (p) => <Icon {...p}><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></Icon>;
     const ILock = (p) => <Icon {...p}><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></Icon>;
     const ISun = (p) => <Icon {...p}><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></Icon>;
     const IMoon = (p) => <Icon {...p}><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></Icon>;
@@ -2161,6 +2180,9 @@
     const IS_CADASTRO = !/gvv|localhost|127\.0\.0\.1|netlify/i.test(location.hostname) || /cadastro/i.test(location.hostname);
     const gvvRoute = () => {
       try {
+        if (new URLSearchParams(location.search).get("areas")) return "adm";
+        // recarregar no meio do sistema (#fichas) não pode cair na ficha pública
+        if (IS_CADASTRO && /^#[a-z]+$/.test(location.hash)) return "adm";
         if (IS_CADASTRO) return /^\/?(login|adm|entrar)\/?$/i.test(location.pathname) || /^(login|adm)$/i.test(new URLSearchParams(location.search).get("p") || "") ? "adm" : "ficha";
         const path = location.pathname.replace(/\/+$/, "").split("/").pop();
         const q = new URLSearchParams(location.search).get("p");
@@ -14437,7 +14459,7 @@
     /* Navegação agrupada por seção — some vazios automaticamente por papel */
     /* Sistema GVV separado: só os módulos da rede de GVVs. */
     const NAV_GROUPS = [
-      { section: "Rede GVV", items: [
+      { section: "Rede GVV", area: "gvv", items: [
         { key: "cadastros", label: "Cadastros", icon: IUsers },
         { key: "celulas", label: "GVVs", icon: IHeart },
         { key: "mapageral", label: "Mapa · visão geral", icon: IPin },
@@ -14445,21 +14467,51 @@
         { key: "membrosgvv", label: "Membros", icon: IUsers },
         { key: "calendario", label: "Calendário", icon: ICalendar },
       ]},
-      { section: "Membros da igreja", items: [
+      { section: "Membros da igreja", area: "membros", items: [
         { key: "fichas", label: "Fichas a aprovar", icon: IFile },
         { key: "bancomembros", label: "Banco de membros", icon: IBookOpen },
         { key: "radar", label: "Radar da igreja", icon: IHeart },
-        { key: "igdeptos", label: "Departamentos", icon: IUsers },
-        { key: "igeventos", label: "Eventos e check-in", icon: ICalendar },
         { key: "ignoticias", label: "Notícias", icon: IBell },
       ]},
-      { section: "Meu espaço", items: [
+      { section: "Departamentos", area: "deptos", items: [
+        { key: "igdeptos", label: "Departamentos", icon: IUsers },
+      ]},
+      { section: "Eventos e check-in", area: "eventos", items: [
+        { key: "igeventos", label: "Eventos e check-in", icon: ICalendar },
+      ]},
+      { section: "Meu espaço", area: "gvv", items: [
         { key: "celula", label: "Meu GVV", icon: IHeart },
       ]},
-      { section: "Administração", items: [
+      { section: "Administração", area: "adm", items: [
         { key: "acessos", label: "Acessos", icon: IUserPlus },
       ]},
     ];
+    /* Áreas do sistema: quem enxerga mais de uma escolhe ao entrar, e o menu mostra só a escolhida. */
+    const AREAS = [
+      { key: "gvv", label: "Rede GVV", hint: "Grupos, mapa, interessados e calendário", icon: IHeart, bg: "#2B77E4", fg: "#fff" },
+      { key: "membros", label: "Membros da igreja", hint: "Fichas, banco de membros, radar e notícias", icon: IBookOpen, bg: "#F9F4EB", fg: "#000" },
+      { key: "deptos", label: "Departamentos", hint: "Quem serve onde, líderes e pedidos", icon: IUsers, bg: "#C1ED28", fg: "#000" },
+      { key: "eventos", label: "Eventos e check-in", hint: "Agenda, escala dos cultos e presença por QR", icon: ICalendar, bg: "#C1ED28", fg: "#000" },
+      { key: "midia", label: "Mídia", hint: "Escala da mídia, pedidos de arte e agenda", icon: ICamera, bg: "#2B77E4", fg: "#fff" },
+      { key: "adm", label: "Administração", hint: "Quem entra e o que cada um vê", icon: ILock, bg: "#F9F4EB", fg: "#000" },
+    ];
+    const areaOfView = (k) => (NAV_GROUPS.find((g) => g.items.some((n) => n.key === k)) || {}).area;
+    const AreaPicker = ({ profile, areas, pending, onPick, onLogout }) => (
+      <div className="area-pick">
+        <header><GvvLogo size={34} /><b>ADVEC Curitiba</b><button type="button" onClick={onLogout}>Sair</button></header>
+        <h1>O que você quer ver?</h1>
+        <p>Olá, {String(profile.name || "").split(" ")[0]}. Escolha uma área. Dá para trocar quando quiser.</p>
+        <div className="area-grid">
+          {areas.map((a) => (
+            <button key={a.key} type="button" onClick={() => onPick(a.key)} style={{ background: a.bg, color: a.fg }}>
+              <a.icon className="w-7 h-7" />
+              <span><b>{a.label}</b><small>{a.hint}</small></span>
+              {a.key === "membros" && pending > 0 && <i>{pending === 1 ? "1 ficha para aprovar" : pending + " fichas para aprovar"}</i>}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
     /* Cor de identidade de cada módulo (ícone do menu + cabeçalho).
        Não carrega significado de status — status é sempre verde/âmbar/vermelho. */
     const MOD_COLOR = {
@@ -16563,6 +16615,28 @@
       /* A página atual fica na URL (#celulas). Recarregar, voltar de outra aba
          ou abrir um atalho do app (?go=kids) cai direto nela. */
       const defaultView = can(profile.role, "fichas") && (IS_CADASTRO || !can(profile.role, "celulas")) ? "fichas" : can(profile.role, "celulas") ? "celulas" : "celula";
+      /* Área escolhida (fica salva neste aparelho). Link direto (#radar) já entra na área certa. */
+      const [midiaOk, setMidiaOk] = useState(["super_admin", "pastor", "midia"].includes(profile.role));
+      const [pendingForms, setPendingForms] = useState(0);
+      useEffect(() => {
+        if (!midiaOk) supabase.rpc("midia_is_staff").then(({ data }) => { if (data === true) setMidiaOk(true); });
+        if (can(profile.role, "fichas")) supabase.from("church_member_forms").select("id", { count: "exact", head: true }).eq("status", "pendente").then(({ count }) => setPendingForms(count || 0));
+      }, []);
+      const myAreas = AREAS.filter((a) => a.key === "midia" ? midiaOk : NAV_GROUPS.some((g) => g.area === a.key && g.items.some((n) => can(profile.role, n.key))));
+      const [area, setArea] = useState(() => {
+        try {
+          const q = new URLSearchParams(location.search);
+          if (q.get("areas")) return null;
+          const k = q.get("go") || decodeURIComponent((location.hash || "").slice(1));
+          return (can(profile.role, k) && areaOfView(k)) || null;
+        } catch (e) { return null; }
+      });
+      const pickArea = (k) => {
+        if (k === "midia") { location.href = ARTES_URL; return; }
+        const first = NAV_GROUPS.filter((g) => g.area === k).flatMap((g) => g.items).filter((n) => can(profile.role, n.key));
+        setView((first.find((n) => n.key === defaultView) || first[0]).key); setArea(k); setMobileOpen(false); window.scrollTo(0, 0);
+      };
+      const picking = myAreas.length > 1 && !area;
       const [view, setView] = useState(() => {
         try {
           const fromGo = new URLSearchParams(location.search).get("go");
@@ -16571,8 +16645,8 @@
         } catch (e) { return defaultView; }
       });
       useEffect(() => {
-        try { history.replaceState(null, "", location.pathname + "#" + view); } catch (e) {}
-      }, [view]);
+        try { history.replaceState(null, "", location.pathname + (picking ? "?areas=1" : "#" + view)); } catch (e) {}
+      }, [view, picking]);
       const [mobileOpen, setMobileOpen] = useState(false);
       const [paletteOpen, setPaletteOpen] = useState(false);
       const [helpOpen, setHelpOpen] = useState(false);
@@ -16601,8 +16675,8 @@
       }, []);
 
       const go = (key, external) => {
-        if (key === "midia" || external) { window.open(ARTES_URL, "_blank"); return; }
-        setView(key); setMobileOpen(false);
+        if (key === "midia" || external) { location.href = ARTES_URL; return; }
+        setView(key); if (areaOfView(key)) setArea(areaOfView(key)); setMobileOpen(false);
         document.querySelector("main")?.scrollTo({ top: 0 });
       };
 
@@ -16662,6 +16736,7 @@
 
       // Grupos visíveis por papel (+ os que a situação da pessoa liberou)
       const groups = NAV_GROUPS
+        .filter((g) => myAreas.length < 2 || !area || g.area === area)
         .map((g) => ({ ...g, items: g.items.filter((n) => can(profile.role, n.key) || extraKeys.has(n.key)) }))
         .filter((g) => g.items.length);
 
@@ -16686,11 +16761,12 @@
         ? ["inicio", "meusfilhos", "celula", "agenda"]
         : (QUICK_BY_ROLE[profile.role] || []);
       const quick = quickKeys.map((k) => allItems.find((n) => n.key === k)).filter(Boolean);
-      const quickItems = allItems.slice(0, 4);
+      const quickItems = allItems.slice(0, myAreas.length > 1 ? 3 : 4);
 
       const currentItem = allItems.find((n) => n.key === view);
       // Página vinda da URL que este papel não pode ver → volta para a inicial
-      useEffect(() => { if (!currentItem && view !== defaultView) setView(defaultView); }, [view]);
+      useEffect(() => { if (!can(profile.role, view) && !extraKeys.has(view) && view !== defaultView) setView(defaultView); }, [view]);
+      if (picking) return <AreaPicker profile={profile} areas={myAreas} pending={pendingForms} onPick={pickArea} onLogout={onLogout} />;
 
       const BottomNav = () => (
         <nav className="bottom-nav">
@@ -16700,6 +16776,7 @@
               <span>{n.label.replace(" · Check-in", "").replace("Solicitação à ", "")}</span>
             </button>
           ))}
+          {myAreas.length > 1 && <button onClick={() => setArea(null)}><IGrid4 className="w-[21px] h-[21px]" /><span>Áreas</span></button>}
           <button onClick={() => setMobileOpen(true)} className={mobileOpen ? "on" : ""}>
             <IMenu className="w-[21px] h-[21px]" />
             <span>Mais</span>
@@ -16735,10 +16812,11 @@
             <div className="h-[60px] px-5 flex items-center gap-2.5 flex-shrink-0" style={{ borderBottom: "1px solid var(--line)" }}>
               <ChurchMark />
               <div className="leading-tight">
-                <div className="text-[16px] font-bold txt-fg">GVV</div>
+                <div className="text-[16px] font-bold txt-fg">{myAreas.length > 1 ? (AREAS.find((a) => a.key === area) || {}).label : "GVV"}</div>
                 <div className="text-[12px] txt-faint">ADVEC Curitiba</div>
               </div>
             </div>
+            {myAreas.length > 1 && <button type="button" className="area-swap" onClick={() => setArea(null)}><IGrid4 className="w-[18px] h-[18px]" /> Trocar de área</button>}
             <Nav />
             <div className="px-3 py-3" style={{ borderTop: "1px solid var(--line)" }}>
               <div className="flex items-center gap-2.5 px-2 py-1.5">
@@ -16872,7 +16950,7 @@
         return () => { supabase.removeChannel(ch); };
       }, [userId]);
 
-      const logout = async () => { await supabase.auth.signOut(); };
+      const logout = async () => { await supabase.auth.signOut(); try { history.replaceState(null, "", IS_CADASTRO ? "/?p=login" : "/"); window.dispatchEvent(new Event("gvv-route")); } catch (e) {} };
 
       const publicRoute = useGvvRoute();
       if (!CONFIGURED) return <SetupScreen />;

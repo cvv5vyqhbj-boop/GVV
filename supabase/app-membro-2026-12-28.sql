@@ -217,7 +217,7 @@ $$;
 -- Trava: login de membro não enxerga nenhuma tabela do sistema antigo (perfis, finanças, GVV, kids...).
 DO $$ DECLARE r record; BEGIN
   FOR r IN SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname = 'public' AND c.relkind IN ('r','p') AND c.relrowsecurity LOOP
+            WHERE n.nspname = 'public' AND c.relkind IN ('r','p') AND c.relrowsecurity AND c.relname NOT LIKE 'midia\_%' LOOP -- midia_ tem regras próprias
     EXECUTE format('DROP POLICY IF EXISTS sem_login_de_membro ON public.%I', r.relname);
     EXECUTE format('CREATE POLICY sem_login_de_membro ON public.%I AS RESTRICTIVE FOR ALL TO authenticated USING (NOT (SELECT public.church_is_app_user())) WITH CHECK (NOT (SELECT public.church_is_app_user()))', r.relname);
   END LOOP;
@@ -451,7 +451,7 @@ BEGIN
   RETURN jsonb_build_object(
     'me', jsonb_build_object('id', m.id, 'full_name', m.full_name, 'email', m.email, 'mobile', m.mobile, 'phone', m.phone, 'cep', m.cep, 'street', m.street,
       'number', m.number, 'complement', m.complement, 'neighborhood', m.neighborhood, 'city', m.city, 'uf', m.uf, 'birth_date', m.birth_date,
-      'baptism_date', m.baptism_date, 'received_date', m.received_date, 'photo', (SELECT photo FROM church_photos WHERE member_id = me)),
+      'baptism_date', m.baptism_date, 'received_date', m.received_date, 'photo', (SELECT thumb FROM church_photos WHERE member_id = me), 'photo_at', (SELECT extract(epoch FROM updated_at)::bigint FROM church_photos WHERE member_id = me)),
     'gvv', public.church_gvv_of(me),
     'departments', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'name', d.name, 'color', d.color, 'description', d.description,
         'role', x.role, 'status', x.status, 'func', x.func, 'n', (SELECT count(*) FROM church_dept_members y WHERE y.dept_id = d.id AND y.status = 'ativo')) ORDER BY d.name), '[]')
@@ -574,6 +574,9 @@ BEGIN
     city = left(coalesce(p->>'city', city), 100), uf = upper(left(coalesce(p->>'uf', uf), 2)), updated_at = now() WHERE id = me;
   IF p ? 'photo' THEN PERFORM public.church_save_photo(me, p->>'photo', p->>'thumb'); END IF;
 END $$;
+-- Foto grande: a tela baixa uma vez e guarda no aparelho
+CREATE OR REPLACE FUNCTION public.church_app_photo() RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT photo FROM church_photos WHERE member_id = public.church_me() $$;
 CREATE OR REPLACE FUNCTION public.church_save_photo(p_member uuid, p_photo text, p_thumb text) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 BEGIN
@@ -896,7 +899,7 @@ CREATE POLICY church_news_insert ON storage.objects FOR INSERT TO authenticated 
 -- membro não abre comprovantes nem outros arquivos do sistema
 DROP POLICY IF EXISTS sem_login_de_membro ON storage.objects;
 CREATE POLICY sem_login_de_membro ON storage.objects AS RESTRICTIVE FOR ALL TO authenticated
-  USING (bucket_id = 'church-news' OR NOT (SELECT public.church_is_app_user())) WITH CHECK (bucket_id = 'church-news' OR NOT (SELECT public.church_is_app_user()));
+  USING (bucket_id IN ('church-news','midia') OR NOT (SELECT public.church_is_app_user())) WITH CHECK (bucket_id IN ('church-news','midia') OR NOT (SELECT public.church_is_app_user()));
 
 DO $$ DECLARE r record; BEGIN
   FOR r IN SELECT p.oid::regprocedure AS f, p.proname AS n FROM pg_proc p JOIN pg_namespace s ON s.oid = p.pronamespace

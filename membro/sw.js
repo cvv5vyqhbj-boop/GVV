@@ -1,6 +1,6 @@
 /* App do membro: abre sem internet. Rede primeiro; cache só quando a rede falha. Dados do Supabase nunca passam por aqui. */
-const V = "advec-membro-2";
-const FILES = ["/membro/", "/membro/ui.css?v=2", "/membro/app.css?v=2", "/membro/comum.js?v=2", "/membro/gestao.js?v=2", "/membro/app.js?v=2", "/membro/qrcode.js"];
+const V = "advec-membro-3";
+const FILES = ["/membro/", "/membro/ui.css?v=3", "/membro/app.css?v=3", "/membro/comum.js?v=3", "/membro/gestao.js?v=3", "/membro/app.js?v=3", "/membro/qrcode.js"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(FILES)).catch(() => {}).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((x) => x.startsWith("advec-membro-") && x !== V).map((x) => caches.delete(x)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", (e) => {
