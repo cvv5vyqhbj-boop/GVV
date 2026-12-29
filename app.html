@@ -14084,7 +14084,7 @@
       { t: "Família", d: "Pais, estado civil e trabalho", rows: [["father_name"], ["mother_name"], ["marital_status", "wedding_date"], ["spouse_name"], ["spouse_member"], ["education", "profession"]] },
       { t: "Endereço", d: "Digite o CEP: o resto aparece sozinho", rows: [["cep", "uf"], ["street"], ["number", "complement"], ["neighborhood", "city"], ["mobile", "phone"]] },
       { t: "Vida na igreja", d: "Batismo, recebimento e igreja de origem", rows: [["baptism_date", "received_date"], ["origin_church"], ["guardian_name"], ["notes"]] },
-      { t: "Sua foto", d: "Foto do rosto e senha do app da igreja", rows: [] },
+      { t: "Sua foto", d: "Foto do rosto para o seu cadastro", rows: [] },
     ];
     const CMF_FIELD = Object.fromEntries(CM_ALL.map((x) => [x.k, x]));
     const cmStepError = (i, f) => {
@@ -14095,7 +14095,7 @@
       useEffect(() => { if (IS_CADASTRO) document.title = "Cadastro de Membros · ADVEC Curitiba"; }, []);
       const { f, set, setNone, setEst, cepMsg } = useCmForm(cmEmpty);
       const [step, setStep] = useState(0), [agree, setAgree] = useState(false);
-      const [pic, setPic] = useState(null), [pass, setPass] = useState("");
+      const [pic, setPic] = useState(null);
       const [busy, setBusy] = useState(false), [err, setErr] = useState(null), [done, setDone] = useState(false);
       const top = useRef(null);
       const goStep = (i) => { setErr(null); setStep(i); setTimeout(() => top.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 0); };
@@ -14109,11 +14109,10 @@
         if (step < CMF_STEPS.length - 1) return next();
         for (let i = 0; i < CMF_STEPS.length; i++) { const e = cmStepError(i, f); if (e) { setStep(i); setErr(e); return; } }
         if (!pic) { setErr(["photo", "Coloque uma foto do seu rosto."]); return; }
-        if (pass && pass.length < 6) { setErr(["pass", "A senha precisa de pelo menos 6 letras ou números."]); return; }
         if (!agree) { setErr(["agree", "Marque a declaração para enviar."]); return; }
         setBusy(true); setErr(null);
         try {
-          const { error } = await supabase.rpc("church_submit_ficha", { p: { ...cmToPayload(f), photo: pic.photo, thumb: pic.thumb, app_password: pass } });
+          const { error } = await supabase.rpc("church_submit_ficha", { p: { ...cmToPayload(f), photo: pic.photo, thumb: pic.thumb } });
           if (error) throw error;
           setDone(true); window.scrollTo(0, 0);
         } catch (e2) { setErr(["", e2.message && !/fetch/i.test(e2.message) ? e2.message : "Não foi possível enviar agora. Confira a internet e tente de novo."]); }
@@ -14143,10 +14142,8 @@
             <div className="cmf-ok"><ICheck className="w-9 h-9" /></div>
             <h1>Ficha enviada!</h1>
             <p>Obrigado, <b>{f.full_name.split(" ")[0]}</b>. A secretaria vai conferir seus dados e confirmar seu cadastro de membro.</p>
-            {pass && <p>Depois da aprovação, entre no app com seu CPF e a senha que você criou.</p>}
             <div className="flex flex-wrap gap-2 justify-center">
-              {pass && <button type="button" className="cmf-btn" onClick={() => { location.href = "/membro/"; }}>Abrir o app</button>}
-              <button type="button" className={"cmf-btn" + (pass ? " ghost" : "")} onClick={() => { location.href = IS_CADASTRO ? "/" : "/?p=ficha"; }}>Enviar outra ficha</button>
+              <button type="button" className="cmf-btn" onClick={() => { location.href = IS_CADASTRO ? "/" : "/?p=ficha"; }}>Enviar outra ficha</button>
               {!IS_CADASTRO && <button type="button" className="cmf-btn ghost" onClick={() => gvvNavigate("")}>Voltar ao início</button>}
             </div>
             <p style={{ marginTop: 16, fontSize: 13.5 }}>Vai cadastrar alguém da família? Toque em "Enviar outra ficha".</p>
@@ -14208,12 +14205,6 @@
                     </div>
                     {err && err[0] === "photo" && <small className="cmf-err-f" role="alert">{err[1]}</small>}
                   </div>
-                </div>
-                <div className="cmf-f" style={{ marginTop: 22 }}>
-                  <label htmlFor="cmf-pass">Senha para o app da igreja <em>opcional</em></label>
-                  <input id="cmf-pass" className={"cmf-in" + (err && err[0] === "pass" ? " bad" : "")} type="password" autoComplete="new-password" value={pass} onChange={(e) => { setPass(e.target.value); setErr(null); }} placeholder="Mínimo 6 letras ou números" />
-                  <small className="cmf-hint">Com o CPF e esta senha você entra no app: notícias, eventos, escalas e check-in. Funciona depois que a secretaria aprovar a ficha.</small>
-                  {err && err[0] === "pass" && <small className="cmf-err-f">{err[1]}</small>}
                 </div>
               </>)}
               {last && (
