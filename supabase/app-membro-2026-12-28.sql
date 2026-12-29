@@ -182,6 +182,8 @@ END $$;
 -- 2) QUEM É QUEM
 -- ============================================================
 -- Login de membro (marca posta por nós em app_metadata; o usuário não consegue mudar)
+-- Hoje, no horário de Brasília (as funções de baixo usam)
+CREATE OR REPLACE FUNCTION public.church_today() RETURNS date LANGUAGE sql STABLE AS $$ SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date $$;
 CREATE OR REPLACE FUNCTION public.church_is_app_user() RETURNS boolean
 LANGUAGE sql STABLE SET search_path = public AS $$
   SELECT coalesce(auth.jwt()->'app_metadata'->>'kind' = 'membro', false)
@@ -459,7 +461,6 @@ CREATE OR REPLACE VIEW public.church_presence AS
   SELECT x.member_id, x.day, 'depto', x.label FROM public.church_presence_ext x;
 REVOKE ALL ON public.church_presence FROM anon, authenticated;
 
-CREATE OR REPLACE FUNCTION public.church_today() RETURNS date LANGUAGE sql STABLE AS $$ SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date $$;
 CREATE OR REPLACE FUNCTION public.church_auto_tag(p_last date) RETURNS text
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   SELECT CASE WHEN p_last IS NULL THEN 'azul'
