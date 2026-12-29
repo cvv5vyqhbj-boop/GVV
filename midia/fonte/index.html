@@ -457,11 +457,17 @@ const AS_MEMBER = (() => {
     const q = new URLSearchParams(location.search).get('como');
     if (q) { sessionStorage.setItem('midia-como', q); history.replaceState(null, '', location.pathname); }
     const c = q || sessionStorage.getItem('midia-como');
+    if (c === 'equipe' && localStorage.getItem(STAFF_KEY)) return false;
     if (c === 'membro' && localStorage.getItem(MEMBER_KEY)) return true;
     return !localStorage.getItem(STAFF_KEY) && !!localStorage.getItem(MEMBER_KEY);
   } catch { return false; }
 })();
-const HOME_URL = AS_MEMBER ? '/membro/' : '/?areas=1';
+// A mídia mora em midiaadvec.site; o resto do sistema, em gvvadveccuritiba.online. Endereços diferentes não dividem o login,
+// então aqui a pessoa entra uma vez com a mesma senha. A mesma página também abre em gvvadveccuritiba.online/midia/.
+const NO_SITE = location.hostname.includes('midiaadvec');
+const CHURCH_URL = NO_SITE ? 'https://gvvadveccuritiba.online' : '';
+const HOME_URL = CHURCH_URL + (AS_MEMBER ? '/membro/' : '/?areas=1');
+if (NO_SITE && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: { storageKey: AS_MEMBER ? MEMBER_KEY : STAFF_KEY, detectSessionInUrl: false },
   realtime: { params: { eventsPerSecond: 5 } }
@@ -480,7 +486,7 @@ const OLD_KEY = 'sb_publishable_nSdC_OtTyal8cIkmUa6j1g_tZ1HFr9O';
 const EMAILJS_SERVICE_ID = 'service_8wkzwuv';
 const EMAILJS_TEMPLATE_ID = 'template_w5rl07i';
 const EMAILJS_PUBLIC_KEY = 'utYC1UsCmf6zZ6zto';
-const APP_URL = location.origin + '/midia/';
+const APP_URL = 'https://midiaadvec.site/';
 const FUNCTIONS_BASE = `${OLD_URL}/functions/v1`;
 
 const emailEnabled = () => !!(EMAILJS_SERVICE_ID && EMAILJS_TEMPLATE_ID && EMAILJS_PUBLIC_KEY);
@@ -3510,14 +3516,54 @@ const EntradaOption = ({ icon: Icon, title, text, onClick }) => (
     <ChevronRight className="w-5 h-5 text-zinc-500" />
   </button>
 );
-const BackLink = () => <a href={HOME_URL} className="mm-tap inline-flex items-center gap-2 text-sm text-zinc-300 hover:text-zinc-50 py-3"><ChevronLeft className="w-4 h-4" /> Voltar ao sistema</a>;
+const BackLink = () => <a href={HOME_URL} className="mm-tap inline-flex items-center gap-2 text-sm text-zinc-300 hover:text-zinc-50 py-3"><ChevronLeft className="w-4 h-4" /> {NO_SITE ? 'Sistema da igreja' : 'Voltar ao sistema'}</a>;
+
+/* Login no próprio midiaadvec.site: e-mail e senha (equipe) ou CPF e senha (membro) */
+const LoginView = () => {
+  const [who, setWho] = useState(() => { try { return sessionStorage.getItem('midia-como') === 'membro' ? 'membro' : 'equipe'; } catch { return 'equipe'; } });
+  const [id, setId] = useState(''), [pass, setPass] = useState(''), [busy, setBusy] = useState(false), [err, setErr] = useState('');
+  const member = who === 'membro';
+  const cpf = (v) => v.replace(/\D/g, '').slice(0, 11).replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1-$2');
+  const submit = async (e) => {
+    e.preventDefault();
+    const digits = id.replace(/\D/g, '');
+    if (member ? digits.length !== 11 : !/^\S+@\S+\.\S+$/.test(id.trim())) { setErr(member ? 'Digite os 11 números do CPF.' : 'Confira o e-mail.'); return; }
+    if (!pass) { setErr('Digite a senha.'); return; }
+    setBusy(true); setErr('');
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { storageKey: member ? MEMBER_KEY : STAFF_KEY, detectSessionInUrl: false, autoRefreshToken: false } });
+    const { error } = await sb.auth.signInWithPassword({ email: member ? `${digits}@membro.cadastroadveccuritiba.site` : id.trim().toLowerCase(), password: pass });
+    if (error) { setBusy(false); setErr(/invalid/i.test(error.message) ? (member ? 'CPF ou senha incorretos.' : 'E-mail ou senha incorretos.') : /rate|many/i.test(error.message) ? 'Muitas tentativas. Espere uns minutos.' : 'Sem conexão. Tente de novo.'); return; }
+    try { sessionStorage.setItem('midia-como', who); sessionStorage.removeItem('midia-perfil'); } catch {}
+    location.reload();
+  };
+  const tab = (k, l) => <button type="button" role="tab" aria-selected={who === k} onClick={() => { setWho(k); setId(''); setErr(''); }} className={`mm-tap flex-1 rounded-xl py-3 text-sm font-semibold ${who === k ? 'bg-[var(--gvv-blue)] text-white' : 'text-zinc-300'}`}>{l}</button>;
+  return (
+    <EntradaFrame title="Entrar" text="Use o mesmo login do sistema da igreja.">
+      <form onSubmit={submit} className="mm-card rounded-2xl p-5 space-y-4" noValidate>
+        <div className="flex gap-1 rounded-xl p-1 border border-[color:var(--border-2,#333)]" role="tablist">{tab('equipe', 'Equipe')}{tab('membro', 'Membro')}</div>
+        <div className="space-y-1.5">
+          <label htmlFor="entrar-id" className="block text-sm font-medium text-zinc-300">{member ? 'CPF' : 'E-mail'}</label>
+          <input id="entrar-id" key={who} className="mm-input w-full rounded-lg px-3.5 py-3 text-base" type={member ? 'text' : 'email'} inputMode={member ? 'numeric' : 'email'} autoComplete="username" placeholder={member ? '000.000.000-00' : 'seuemail@exemplo.com'} value={id} onChange={(e) => setId(member ? cpf(e.target.value) : e.target.value)} />
+        </div>
+        <div className="space-y-1.5">
+          <label htmlFor="entrar-senha" className="block text-sm font-medium text-zinc-300">Senha</label>
+          <input id="entrar-senha" className="mm-input w-full rounded-lg px-3.5 py-3 text-base" type="password" autoComplete="current-password" value={pass} onChange={(e) => setPass(e.target.value)} />
+        </div>
+        {err && <p role="alert" className="text-sm font-medium text-rose-400">{err}</p>}
+        <Button size="lg" type="submit" className="w-full" disabled={busy}>{busy && <Loader2 className="w-4 h-4 animate-spin" />} Entrar</Button>
+      </form>
+      <a href={CHURCH_URL + (member ? '/membro/' : '/adm')} className="mm-tap inline-flex items-center text-sm text-zinc-300 hover:text-zinc-50 py-3">{member ? 'Primeiro acesso ou esqueci a senha' : 'Esqueci a senha'}</a>
+    </EntradaFrame>
+  );
+};
+const SignOutLink = () => NO_SITE ? <button onClick={async () => { await supabase.auth.signOut({ scope: 'local' }); try { sessionStorage.clear(); } catch {} location.reload(); }} className="mm-tap inline-flex items-center gap-2 text-sm text-zinc-300 hover:text-zinc-50 py-3 ml-6"><LogOut className="w-4 h-4" /> Sair</button> : null;
 
 const JoinView = ({ boot, reload }) => {
   const toast = useToast();
   const [areas, setAreas] = useState([]);
   const [busy, setBusy] = useState(false);
-  if (boot.volunteer_status === 'pendente') return <EntradaFrame title="Pedido enviado" text="A liderança da mídia vai olhar o seu pedido. Quando aprovar, esta tela abre as escalas."><BackLink /></EntradaFrame>;
-  if (boot.volunteer_status) return <EntradaFrame title="Acesso pausado" text="Fale com a liderança da mídia para voltar a servir."><BackLink /></EntradaFrame>;
+  if (boot.volunteer_status === 'pendente') return <EntradaFrame title="Pedido enviado" text="A liderança da mídia vai olhar o seu pedido. Quando aprovar, esta tela abre as escalas."><BackLink /><SignOutLink /></EntradaFrame>;
+  if (boot.volunteer_status) return <EntradaFrame title="Acesso pausado" text="Fale com a liderança da mídia para voltar a servir."><BackLink /><SignOutLink /></EntradaFrame>;
   const send = async () => {
     setBusy(true);
     const { error } = await supabase.rpc('midia_join', { p_areas: areas });
@@ -3538,7 +3584,7 @@ const JoinView = ({ boot, reload }) => {
         })}
       </div>
       <Button size="lg" className="w-full" onClick={send} disabled={busy || !areas.length}>{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} Quero servir</Button>
-      <BackLink />
+      <BackLink /><SignOutLink />
     </EntradaFrame>
   );
 };
@@ -3555,13 +3601,14 @@ const Entrada = () => {
   }, []);
   useEffect(() => { load(); }, [load]);
   if (!boot) return <div className="mm-app mm-min-dvh flex items-center justify-center"><Loader2 className="w-6 h-6 text-brand-300 animate-spin" /></div>;
+  if (boot.kind === 'fora' && NO_SITE) return <LoginView />;
   if (boot.kind === 'fora') return (
     <EntradaFrame title="Entre para continuar" text="A mídia usa o mesmo login da igreja.">
       <EntradaOption icon={User} title="Sou membro" text="Entro com meu CPF e senha" onClick={() => { location.href = '/membro/'; }} />
       <EntradaOption icon={Lock} title="Sou da equipe" text="Entro com e-mail e senha" onClick={() => { location.href = '/'; }} />
     </EntradaFrame>
   );
-  if (boot.kind === 'erro') return <EntradaFrame title="Não abriu" text={boot.msg}><Button onClick={() => { setBoot(null); load(); }}><RefreshCw className="w-4 h-4" /> Tentar de novo</Button><br /><BackLink /></EntradaFrame>;
+  if (boot.kind === 'erro') return <EntradaFrame title="Não abriu" text={boot.msg}><Button onClick={() => { setBoot(null); load(); }}><RefreshCw className="w-4 h-4" /> Tentar de novo</Button><br /><BackLink /><SignOutLink /></EntradaFrame>;
 
   const options = [
     ...(boot.admin ? [{ key: 'admin', icon: ClipboardList, title: 'Equipe da mídia', text: 'Pedidos, agenda, escalas e voluntários', session: { type: 'admin', admin: { ...boot.admin, areas: boot.admin.areas || [] } } }] : []),
@@ -3569,13 +3616,13 @@ const Entrada = () => {
     ...(boot.departments || []).map(d => ({ key: d.id, icon: Building2, title: d.name, text: 'Pedir arte, vídeo ou cobertura', session: { type: 'department', department: { id: d.id, name: d.name, createdAt: d.created_at } } })),
   ];
   if (!options.length) return boot.member ? <JoinView boot={boot} reload={load} />
-    : <EntradaFrame title="Sem acesso" text="Seu login não tem acesso à mídia. Peça para o ADM geral liberar em Acessos."><BackLink /></EntradaFrame>;
+    : <EntradaFrame title="Sem acesso" text="Seu login não tem acesso à mídia. Peça para o ADM geral liberar em Acessos."><BackLink /><SignOutLink /></EntradaFrame>;
   const choose = (k) => { setPick(k); try { sessionStorage.setItem('midia-perfil', k); } catch {} };
-  const current = options.length === 1 ? options[0] : options.find(o => o.key === pick);
+  const current = options.length === 1 && pick !== 'menu' ? options[0] : options.find(o => o.key === pick);
   if (!current) return (
     <EntradaFrame title="O que você quer ver?" text={`Olá, ${String(boot.name || '').split(' ')[0]}.`}>
       {options.map(o => <EntradaOption key={o.key} icon={o.icon} title={o.title} text={o.text} onClick={() => choose(o.key)} />)}
-      <BackLink />
+      <BackLink /><SignOutLink />
     </EntradaFrame>
   );
   if (current.key === 'admin' && boot.empty && !skip) return (
@@ -3584,7 +3631,7 @@ const Entrada = () => {
       <Button variant="ghost" onClick={() => setSkip(true)}>Começar sem trazer</Button>
     </EntradaFrame>
   );
-  return <AppContent key={current.key} session={current.session} onBack={() => { if (options.length > 1) choose(''); else location.href = HOME_URL; }} />;
+  return <AppContent key={current.key} session={current.session} onBack={() => { if (options.length > 1 || NO_SITE) choose('menu'); else location.href = HOME_URL; }} />;
 };
 
 /* Barra inferior do celular */
@@ -3754,11 +3801,11 @@ const Sidebar = ({ items, active, onChange, title, subtitle, onLogout, mobileOpe
           ) : <ThemeToggle className="w-full justify-start mm-tap" />}
           <button
             onClick={onLogout}
-            title="Voltar ao sistema"
+            title={NO_SITE ? 'Trocar ou sair' : 'Voltar ao sistema'}
             className={`mm-tap w-full flex items-center gap-3 px-3 py-3 md:py-2.5 rounded-xl text-sm text-zinc-400 hover:text-rose-500 hover:bg-rose-500/8 transition-all ${c ? 'md:justify-center md:px-0' : ''}`}
           >
             <LogOut className="w-4 h-4" />
-            <span className={`font-medium ${hideWhenC}`}>Voltar ao sistema</span>
+            <span className={`font-medium ${hideWhenC}`}>{NO_SITE ? 'Trocar ou sair' : 'Voltar ao sistema'}</span>
           </button>
         </div>
       </aside>

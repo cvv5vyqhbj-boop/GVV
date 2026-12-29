@@ -6,7 +6,7 @@
    • Supabase    → nunca cacheia (dado precisa ser fresco); offline vira erro
                    tratado pela fila do app.
 */
-const VERSION = "gvv-v31";
+const VERSION = "gvv-v32";
 const SHELL = `${VERSION}-shell`;
 const ASSETS = `${VERSION}-assets`;
 

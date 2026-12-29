@@ -40,9 +40,9 @@
   <!-- Supabase -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <!-- Gestão da igreja (compartilhada com o app do membro) -->
-  <link rel="stylesheet" href="/membro/ui.css?v=5" />
-  <script src="/membro/comum.js?v=5"></script>
-  <script src="/membro/gestao.js?v=5"></script>
+  <link rel="stylesheet" href="/membro/ui.css?v=6" />
+  <script src="/membro/comum.js?v=6"></script>
+  <script src="/membro/gestao.js?v=6"></script>
   <!-- Chart.js (gráficos de pizza/barra no dashboard) -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
   <!-- Leaflet + OpenStreetMap (mapa dos GVVs) -->
@@ -1319,7 +1319,7 @@
     const SUPABASE_URL = "https://ctchnsskqaouihvdjlhv.supabase.co"; // banco próprio do GVV
     const SUPABASE_ANON_KEY = "sb_publishable_bhywhFW2ArOtysW4hBTmgg_-uMC1Op_";
 
-    const ARTES_URL = "/midia/?como=equipe"; // sistema da mídia (mesmo login)
+    const ARTES_URL = "https://midiaadvec.site/?como=equipe"; // sistema da mídia (mesma senha)
 
     const CONFIGURED = !SUPABASE_URL.includes("COLE_AQUI") && !SUPABASE_ANON_KEY.includes("COLE_AQUI");
     const supabase = CONFIGURED ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;

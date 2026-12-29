@@ -1,0 +1,19 @@
+# Hostinger (LiteSpeed/Apache) publica a pasta do repositorio como esta.
+
+# Sempre revalida o HTML: sem isso o navegador segurava a versao antiga
+# do app depois de um deploy.
+<IfModule mod_headers.c>
+  <FilesMatch "\.html?$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+  # service worker e manifest sempre revalidados (senão o app instalado fica preso numa versão velha)
+  <FilesMatch "^(sw\.js|config\.js|manifest\.webmanifest)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>
+
+# Arquivos de desenvolvimento nao sao publicos (schema do banco, build etc.)
+<FilesMatch "\.(sql|mjs|md|toml|json|lock|ts)$">
+  Require all denied
+</FilesMatch>
+RedirectMatch 404 ^/(src|supabase|netlify|node_modules|dist|\.git|\.github|\.claude)(/|$)

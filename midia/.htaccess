@@ -5,3 +5,4 @@
   Require all denied
 </FilesMatch>
 RedirectMatch 404 ^/midia/fonte(/|$)
+RedirectMatch 404 ^/midia/site(/|$)
