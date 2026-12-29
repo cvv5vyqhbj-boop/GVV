@@ -13947,7 +13947,7 @@
         { k: "baptism_date", label: "Data do batismo", type: "date", req: true, est: { label: "Data estimada (sei só o ano)", mark: "[Batismo: ano estimado]" }, none: { label: "Não sou batizado(a)", value: "Não batizado(a)" } },
         { k: "received_date", label: "Data de recebimento", type: "date", req: true, hint: "Quando foi recebido(a) como membro", none: { label: "Não sei a data", value: "Data de recebimento não informada" } },
         { k: "origin_church", label: "Igreja de origem", span: true, req: true, none: { label: "Não vim de outra igreja", value: "Não possui" } },
-        { k: "guardian_name", label: "Responsável (menor de idade)", span: true, when: cmMinor, req: true, hint: "Nome completo do pai, mãe ou responsável que autoriza" },
+        { k: "guardian_name", label: "Responsável (menor de idade)", span: true, when: cmMinor, req: true, hint: "Nome completo do pai, mãe ou responsável que autoriza", none: { label: "Não tenho responsável", value: "Não possui" } },
         { k: "notes", label: "Observações", type: "textarea", span: true },
       ]},
     ];
@@ -14010,11 +14010,14 @@
       if (x.none && f[cmNoneKey(x.k)]) return null;
       const v = String(f[x.k] ?? "").trim(), d = v.replace(/\D/g, "");
       if (x.est && f[cmEstKey(x.k)]) {
-        const now = new Date().getFullYear(), born = +String(f.birth_date || "").slice(0, 4) || 1900;
-        return !/^\d{4}$/.test(v) ? "Escreva o ano com 4 números. Ex.: 2012." : +v > now || +v < born ? `O ano precisa ficar entre ${born} e ${now}.` : null;
+        const now = new Date().getFullYear();
+        return !/^\d{4}$/.test(v) ? "Escreva o ano com 4 números. Ex.: 2012." : +v > now || +v < 1950 ? `O ano precisa ficar entre 1950 e ${now}.` : null;
       }
       if (!v) return x.req ? ((["radio", "yesno", "select"].includes(x.type) ? "Escolha: " : "Preencha: ") + x.label.toLowerCase() + (x.none ? ` (ou marque "${x.none.label}")` : "") + ".") : null;
       if (["full_name", "mother_name", "father_name", "spouse_name", "guardian_name"].includes(x.k) && cmWords(v) < 2) return "Escreva o nome completo.";
+      // iPhone abre o calendário no dia de hoje: sem isto a pessoa fica com 0 anos e a ficha pede responsável
+      if (x.k === "birth_date" && !(cmAge(v) >= 1)) return "Confira o ano do nascimento.";
+      if (x.type === "date" && v > new Date().toLocaleDateString("sv-SE")) return "Esta data ainda não chegou. Confira o ano.";
       if (x.k === "cpf" && !cmCpfValid(v)) return "CPF inválido. Confira os números.";
       if (x.k === "cep" && d.length !== 8) return "CEP com 8 números.";
       if (x.type === "phone" && d.length < 10) return "Número com DDD.";
@@ -14117,7 +14120,7 @@
       for (const k of CMF_STEPS[i].rows.flat()) { const e = cmFieldError(CMF_FIELD[k], f); if (e) return [k, e]; }
       return null;
     };
-    const cmBusy = (e) => /^PGRST00|^57|^53/.test(e.code || "") || /connection pool|timed? ?out|timeout|schema cache|upstream/i.test(e.message || "");
+    const cmBusy = (e) => /^PGRST00|^57|^53/.test(e.code || "") || /connection pool|timed? ?out|timeout|schema cache|upstream|abort/i.test(e.message || "");
     const ChurchMemberForm = () => {
       useEffect(() => { if (IS_CADASTRO) document.title = "Cadastro de Membros · ADVEC Curitiba"; }, []);
       const { f, set, setNone, setEst, cepMsg } = useCmForm(cmEmpty);
@@ -14142,7 +14145,9 @@
           // Banco cheio é passageiro: espera e tenta de novo (o banco não duplica a ficha do mesmo CPF)
           const p = { ...cmToPayload(f), photo: pic.photo, thumb: pic.thumb };
           for (let n = 0; ; n++) {
-            const { error } = await supabase.rpc("church_submit_ficha", { p });
+            const ac = new AbortController(), limite = setTimeout(() => ac.abort(), 20000); // sem resposta: não fica "Enviando" para sempre
+            const { error } = await supabase.rpc("church_submit_ficha", { p }).abortSignal(ac.signal);
+            clearTimeout(limite);
             if (!error) break;
             if (!cmBusy(error)) throw error;
             if (n >= 2) throw new Error("O sistema está ocupado agora. Seus dados continuam aqui: não feche esta página e toque em Enviar ficha de novo em alguns minutos.");
@@ -14244,7 +14249,7 @@
               {last && (
                 <label className={`cmf-agree${err && err[0] === "agree" ? " bad" : ""}`}>
                   <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
-                  <span>Declaro que as informações prestadas são verdadeiras e de minha inteira responsabilidade, e autorizo a igreja a guardar meus dados e minha foto para cuidado pastoral e organização interna. A foto aparece para a liderança e para quem serve comigo.{cmMinor(f) ? " Como sou menor de idade, meu responsável autoriza este cadastro." : ""}</span>
+                  <span>Declaro que as informações prestadas são verdadeiras e de minha inteira responsabilidade, e autorizo a igreja a guardar meus dados e minha foto para cuidado pastoral e organização interna. A foto aparece para a liderança e para quem serve comigo.{cmMinor(f) && !f[cmNoneKey("guardian_name")] ? " Como sou menor de idade, meu responsável autoriza este cadastro." : ""}</span>
                 </label>
               )}
               {err && (err[0] === "" || err[0] === "agree") && <p className="cmf-err" role="alert">{err[1]}</p>}
