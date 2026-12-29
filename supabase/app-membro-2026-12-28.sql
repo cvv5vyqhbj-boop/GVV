@@ -58,6 +58,12 @@ CREATE TABLE IF NOT EXISTS public.church_dept_members (
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (dept_id, member_id)
 );
+-- Departamento por idade/sexo: a pessoa entra e sai sozinha
+ALTER TABLE public.church_departments ADD COLUMN IF NOT EXISTS auto_sex text NOT NULL DEFAULT '' CHECK (auto_sex IN ('','m','f'));
+ALTER TABLE public.church_departments ADD COLUMN IF NOT EXISTS auto_min int CHECK (auto_min BETWEEN 0 AND 120);
+ALTER TABLE public.church_departments ADD COLUMN IF NOT EXISTS auto_max int CHECK (auto_max BETWEEN 0 AND 120);
+ALTER TABLE public.church_dept_members ADD COLUMN IF NOT EXISTS auto boolean NOT NULL DEFAULT false;
+ALTER TABLE public.church_settings ADD COLUMN IF NOT EXISTS dept_sync date;
 CREATE INDEX IF NOT EXISTS church_dept_members_member ON public.church_dept_members(member_id);
 
 CREATE TABLE IF NOT EXISTS public.church_events (
@@ -159,6 +165,17 @@ DO $$ BEGIN
       ('Socioambiental','#16A34A'),('Somos Um no Tatame','#DC2626'),('Start','#E11D48'),('Tarde da Bênção','#CA8A04'),
       ('UNA - Uma Nova Aliança','#BE185D'),('Vencedores Renovados','#0F766E');
   END IF;
+  -- Regras de idade: só na primeira vez. Depois a equipe muda em Departamentos → Editar.
+  IF NOT EXISTS (SELECT 1 FROM public.church_departments WHERE auto_sex <> '' OR auto_min IS NOT NULL OR auto_max IS NOT NULL) THEN
+    INSERT INTO public.church_departments(name, color, description) VALUES ('Jovens','#0284C7','De 18 a 30 anos') ON CONFLICT DO NOTHING;
+    UPDATE public.church_departments SET auto_sex = 'f', auto_min = 12 WHERE lower(name) = 'mulheres';
+    UPDATE public.church_departments SET auto_sex = 'm', auto_min = 12 WHERE lower(name) = 'homens';
+    UPDATE public.church_departments SET auto_min = 18, auto_max = 30 WHERE lower(name) = 'jovens';
+    UPDATE public.church_departments SET auto_min = 60 WHERE lower(name) = 'vencedores renovados';
+    -- adolescentes: "Interligados" é o departamento de 12 a 17 (se existir um chamado "Adolescentes", vale ele)
+    UPDATE public.church_departments d SET auto_min = 12, auto_max = 17 WHERE lower(name) = 'adolescentes'
+      OR (lower(name) = 'interligados' AND NOT EXISTS (SELECT 1 FROM public.church_departments WHERE lower(name) = 'adolescentes'));
+  END IF;
 END $$;
 
 -- ============================================================
@@ -184,6 +201,42 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   SELECT public.church_is_staff() OR EXISTS (SELECT 1 FROM church_dept_members d
     WHERE d.member_id = public.church_me() AND d.role = 'lider' AND d.status = 'ativo')
 $$;
+-- Esta pessoa está em algum departamento que eu cuido? (líder não enxerga o resto da igreja)
+CREATE OR REPLACE FUNCTION public.church_my_person(p_member uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT public.church_is_staff() OR EXISTS (SELECT 1 FROM church_dept_members l JOIN church_dept_members x ON x.dept_id = l.dept_id AND x.status = 'ativo'
+    WHERE l.member_id = public.church_me() AND l.role = 'lider' AND l.status = 'ativo' AND x.member_id = p_member)
+$$;
+-- Põe e tira gente dos departamentos por idade. Sem argumento = igreja toda.
+CREATE OR REPLACE FUNCTION public.church_dept_sync(p_member uuid DEFAULT NULL) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  INSERT INTO church_dept_members(dept_id, member_id, status, auto)
+    SELECT d.id, m.id, 'ativo', true FROM church_departments d JOIN church_members m ON public.church_dept_fits(d, m)
+    WHERE d.active AND (p_member IS NULL OR m.id = p_member)
+  ON CONFLICT (dept_id, member_id) DO UPDATE SET status = 'ativo', auto = true WHERE NOT church_dept_members.auto;
+  -- saiu da faixa: sai do departamento. Líder fica até a equipe trocar.
+  DELETE FROM church_dept_members x USING church_departments d, church_members m
+    WHERE x.auto AND x.role = 'membro' AND d.id = x.dept_id AND m.id = x.member_id AND (p_member IS NULL OR m.id = p_member) AND NOT public.church_dept_fits(d, m);
+  IF p_member IS NULL THEN UPDATE church_settings SET dept_sync = public.church_today() WHERE id = 1; END IF;
+END $$;
+CREATE OR REPLACE FUNCTION public.church_dept_fits(d public.church_departments, m public.church_members) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT (d.auto_sex <> '' OR d.auto_min IS NOT NULL OR d.auto_max IS NOT NULL) AND m.status = 'ativo'
+    AND (d.auto_sex = '' OR lower(left(coalesce(m.sex,''),1)) = d.auto_sex)
+    AND ((d.auto_min IS NULL AND d.auto_max IS NULL) OR (m.birth_date IS NOT NULL
+      AND extract(year FROM age(public.church_today(), m.birth_date)) BETWEEN coalesce(d.auto_min,0) AND coalesce(d.auto_max,200)))
+$$;
+-- Aniversário muda a faixa: confere a igreja toda uma vez por dia, no primeiro uso
+CREATE OR REPLACE FUNCTION public.church_dept_daily() RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN IF (SELECT dept_sync IS DISTINCT FROM public.church_today() FROM church_settings WHERE id = 1) THEN PERFORM public.church_dept_sync(); END IF; END $$;
+CREATE OR REPLACE FUNCTION public.church_member_dept_sync() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN PERFORM public.church_dept_sync(NEW.id); RETURN NEW; END $$;
+DROP TRIGGER IF EXISTS church_member_dept_sync ON public.church_members;
+CREATE TRIGGER church_member_dept_sync AFTER INSERT OR UPDATE OF birth_date, sex, status ON public.church_members FOR EACH ROW EXECUTE FUNCTION public.church_member_dept_sync();
+
 -- A pessoa pode ver este evento?
 CREATE OR REPLACE FUNCTION public.church_sees_event(e public.church_events, p_member uuid) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
@@ -443,10 +496,11 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
 $$;
 
 CREATE OR REPLACE FUNCTION public.church_app_home() RETURNS jsonb
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public AS $$
 DECLARE me uuid := public.church_me(); m church_members;
 BEGIN
   IF me IS NULL THEN RETURN jsonb_build_object('me', NULL); END IF;
+  PERFORM public.church_dept_daily();
   SELECT * INTO m FROM church_members WHERE id = me;
   RETURN jsonb_build_object(
     'me', jsonb_build_object('id', m.id, 'full_name', m.full_name, 'email', m.email, 'mobile', m.mobile, 'phone', m.phone, 'cep', m.cep, 'street', m.street,
@@ -515,18 +569,22 @@ BEGIN
   IF me IS NULL THEN RAISE EXCEPTION 'Entre de novo.'; END IF;
   IF p_on THEN
     INSERT INTO church_dept_members(dept_id, member_id, status) SELECT id, me, 'pendente' FROM church_departments WHERE id = p_dept AND active ON CONFLICT DO NOTHING;
-  ELSE DELETE FROM church_dept_members WHERE dept_id = p_dept AND member_id = me; END IF;
+  ELSE
+    IF EXISTS (SELECT 1 FROM church_dept_members WHERE dept_id = p_dept AND member_id = me AND auto) THEN RAISE EXCEPTION 'Neste departamento você entra pela idade. Não dá para sair por aqui.'; END IF;
+    DELETE FROM church_dept_members WHERE dept_id = p_dept AND member_id = me; END IF;
 END $$;
 -- Página do departamento: só quem é de dentro vê os colegas (nome, foto e função)
 CREATE OR REPLACE FUNCTION public.church_app_dept_page(p_dept uuid) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
-DECLARE me uuid := public.church_me(); inside boolean;
+DECLARE me uuid := public.church_me(); inside boolean; big boolean;
 BEGIN
   IF me IS NULL THEN RAISE EXCEPTION 'Entre de novo.'; END IF;
   inside := EXISTS (SELECT 1 FROM church_dept_members WHERE dept_id = p_dept AND member_id = me AND status = 'ativo');
-  RETURN jsonb_build_object('inside', inside, 'people', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'name', m.full_name, 'role', x.role, 'func', x.func, 'thumb', p.thumb) ORDER BY x.role = 'lider' DESC, m.full_name), '[]')
+  -- departamento por idade tem meia igreja: a lista completa é só do líder
+  big := (SELECT auto_sex <> '' OR auto_min IS NOT NULL OR auto_max IS NOT NULL FROM church_departments WHERE id = p_dept) AND NOT public.church_can_manage(p_dept);
+  RETURN jsonb_build_object('inside', inside, 'auto', EXISTS (SELECT 1 FROM church_dept_members WHERE dept_id = p_dept AND member_id = me AND auto), 'only_leaders', big, 'people', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'name', m.full_name, 'role', x.role, 'func', x.func, 'thumb', p.thumb) ORDER BY x.role = 'lider' DESC, m.full_name), '[]')
     FROM church_dept_members x JOIN church_members m ON m.id = x.member_id AND m.status = 'ativo' LEFT JOIN church_photos p ON p.member_id = m.id
-    WHERE x.dept_id = p_dept AND x.status = 'ativo' AND (inside OR x.role = 'lider')));
+    WHERE x.dept_id = p_dept AND x.status = 'ativo' AND ((inside AND NOT big) OR x.role = 'lider')));
 END $$;
 CREATE OR REPLACE FUNCTION public.church_app_like(p_post uuid, p_on boolean) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
@@ -589,11 +647,12 @@ END $$;
 -- 6) GESTÃO (equipe em tudo; líder só no departamento dele)
 -- ============================================================
 CREATE OR REPLACE FUNCTION public.church_mg_boot() RETURNS jsonb
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public AS $$
 DECLARE st boolean := public.church_is_staff();
 BEGIN
   IF NOT public.church_leads_any() THEN RAISE EXCEPTION 'Sem permissão.'; END IF;
-  RETURN jsonb_build_object('staff', st, 'departments', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'name', d.name, 'color', d.color, 'description', d.description, 'active', d.active,
+  PERFORM public.church_dept_daily();
+  RETURN jsonb_build_object('staff', st, 'departments', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'name', d.name, 'color', d.color, 'description', d.description, 'active', d.active, 'auto_sex', d.auto_sex, 'auto_min', d.auto_min, 'auto_max', d.auto_max,
       'n', (SELECT count(*) FROM church_dept_members x JOIN church_members m ON m.id = x.member_id AND m.status = 'ativo' WHERE x.dept_id = d.id AND x.status = 'ativo'),
       'pending', (SELECT count(*) FROM church_dept_members x WHERE x.dept_id = d.id AND x.status = 'pendente'),
       'leaders', (SELECT coalesce(string_agg(split_part(m.full_name,' ',1), ', '), '') FROM church_dept_members x JOIN church_members m ON m.id = x.member_id WHERE x.dept_id = d.id AND x.role = 'lider' AND x.status = 'ativo')) ORDER BY d.active DESC, d.name), '[]')
@@ -601,20 +660,25 @@ BEGIN
 END $$;
 CREATE OR REPLACE FUNCTION public.church_mg_dept_save(p jsonb) RETURNS uuid
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
-DECLARE i uuid := nullif(p->>'id','')::uuid;
+DECLARE i uuid := nullif(p->>'id','')::uuid; a int := nullif(p->>'auto_min','')::int; b int := nullif(p->>'auto_max','')::int;
 BEGIN
   IF NOT public.church_is_staff() THEN RAISE EXCEPTION 'Sem permissão.'; END IF;
   IF char_length(btrim(coalesce(p->>'name',''))) < 2 THEN RAISE EXCEPTION 'Escreva o nome do departamento.'; END IF;
   IF EXISTS (SELECT 1 FROM church_departments WHERE lower(name) = lower(btrim(p->>'name')) AND id IS DISTINCT FROM i) THEN RAISE EXCEPTION 'Já existe um departamento com esse nome.'; END IF;
   IF i IS NULL THEN INSERT INTO church_departments(name, color, description) VALUES (btrim(p->>'name'), coalesce(p->>'color','#2B77E4'), left(coalesce(p->>'description',''), 500)) RETURNING id INTO i;
   ELSE UPDATE church_departments SET name = btrim(p->>'name'), color = coalesce(p->>'color', color), description = left(coalesce(p->>'description', description), 500), active = coalesce((p->>'active')::boolean, active) WHERE id = i; END IF;
+  IF p ? 'auto_sex' THEN
+    IF a > b THEN RAISE EXCEPTION 'A idade inicial é maior que a final.'; END IF;
+    UPDATE church_departments SET auto_sex = coalesce(p->>'auto_sex',''), auto_min = a, auto_max = b WHERE id = i;
+  END IF;
+  PERFORM public.church_dept_sync();
   RETURN i;
 END $$;
 CREATE OR REPLACE FUNCTION public.church_mg_people(p_dept uuid) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
 BEGIN
   IF p_dept IS NULL OR NOT public.church_can_manage(p_dept) THEN RAISE EXCEPTION 'Sem permissão.'; END IF;
-  RETURN (SELECT coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'name', m.full_name, 'mobile', m.mobile, 'role', x.role, 'status', x.status, 'func', x.func, 'thumb', f.thumb,
+  RETURN (SELECT coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'name', m.full_name, 'mobile', m.mobile, 'role', x.role, 'status', x.status, 'func', x.func, 'thumb', f.thumb, 'auto', x.auto, 'age', extract(year FROM age(public.church_today(), m.birth_date))::int,
       'last', (SELECT max((e.starts_at AT TIME ZONE 'America/Sao_Paulo')::date) FROM church_checkins c JOIN church_events e ON e.id = c.event_id
                WHERE c.member_id = m.id AND (e.dept_id = p_dept OR EXISTS (SELECT 1 FROM church_scales s WHERE s.event_id = e.id AND s.member_id = m.id AND s.dept_id = p_dept)))
       ) ORDER BY x.status = 'pendente' DESC, x.role = 'lider' DESC, m.full_name), '[]')
@@ -627,11 +691,14 @@ BEGIN
   IF p_dept IS NULL OR NOT public.church_can_manage(p_dept) THEN RAISE EXCEPTION 'Sem permissão.'; END IF;
   IF p_action IN ('lider','membro') AND NOT public.church_is_staff() THEN RAISE EXCEPTION 'Só a equipe da igreja escolhe os líderes.'; END IF;
   IF p_action = 'adicionar' THEN
+    IF NOT public.church_is_staff() THEN RAISE EXCEPTION 'A pessoa pede para entrar pelo app, ou a secretaria adiciona.'; END IF;
     INSERT INTO church_dept_members(dept_id, member_id, func) SELECT p_dept, id, left(coalesce(p_func,''),80) FROM church_members WHERE id = p_member AND status = 'ativo'
     ON CONFLICT (dept_id, member_id) DO UPDATE SET status = 'ativo';
   ELSIF p_action = 'aceitar' THEN UPDATE church_dept_members SET status = 'ativo' WHERE dept_id = p_dept AND member_id = p_member;
   ELSIF p_action = 'remover' THEN
     IF NOT public.church_is_staff() AND EXISTS (SELECT 1 FROM church_dept_members WHERE dept_id = p_dept AND member_id = p_member AND role = 'lider') THEN RAISE EXCEPTION 'Só a equipe da igreja remove um líder.'; END IF;
+    IF EXISTS (SELECT 1 FROM church_dept_members x JOIN church_departments d ON d.id = x.dept_id JOIN church_members m ON m.id = x.member_id WHERE x.dept_id = p_dept AND x.member_id = p_member AND x.auto AND public.church_dept_fits(d, m))
+      THEN RAISE EXCEPTION 'Essa pessoa entra sozinha pela idade. Para tirar, confira a data de nascimento na ficha.'; END IF;
     DELETE FROM church_dept_members WHERE dept_id = p_dept AND member_id = p_member;
     DELETE FROM church_scales s USING church_events e WHERE s.dept_id = p_dept AND s.member_id = p_member AND e.id = s.event_id AND e.starts_at > now();
   ELSIF p_action IN ('lider','membro') THEN UPDATE church_dept_members SET role = p_action, status = 'ativo' WHERE dept_id = p_dept AND member_id = p_member;
@@ -645,7 +712,7 @@ BEGIN
   IF NOT public.church_leads_any() THEN RAISE EXCEPTION 'Sem permissão.'; END IF;
   IF length(q) < 3 THEN RETURN '[]'; END IF;
   RETURN (SELECT coalesce(jsonb_agg(j), '[]') FROM (SELECT jsonb_build_object('id', m.id, 'name', m.full_name, 'thumb', f.thumb) j FROM church_members m LEFT JOIN church_photos f ON f.member_id = m.id
-    WHERE m.status = 'ativo' AND public.church_norm(m.full_name) LIKE '%' || q || '%' ORDER BY m.full_name LIMIT 12) x);
+    WHERE m.status = 'ativo' AND public.church_my_person(m.id) AND public.church_norm(m.full_name) LIKE '%' || q || '%' ORDER BY m.full_name LIMIT 12) x);
 END $$;
 
 -- Eventos. p_dept NULL + equipe = todos. Líder também recebe os cultos gerais (para escalar).
@@ -707,7 +774,8 @@ BEGIN
   dy := (e.starts_at AT TIME ZONE 'America/Sao_Paulo')::date;
   RETURN jsonb_build_object('event', public.church_event_json(e, NULL) || jsonb_build_object('can_edit', ed) || CASE WHEN ed THEN jsonb_build_object('code', e.code) ELSE '{}'::jsonb END,
     'checkins', CASE WHEN ed THEN (SELECT coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'name', m.full_name, 'thumb', f.thumb, 'method', c.method, 'at', c.created_at) ORDER BY c.created_at DESC), '[]')
-      FROM church_checkins c JOIN church_members m ON m.id = c.member_id LEFT JOIN church_photos f ON f.member_id = m.id WHERE c.event_id = e.id) ELSE '[]'::jsonb END,
+      FROM church_checkins c JOIN church_members m ON m.id = c.member_id LEFT JOIN church_photos f ON f.member_id = m.id WHERE c.event_id = e.id AND public.church_my_person(m.id)) ELSE '[]'::jsonb END,
+    'outside', CASE WHEN ed THEN (SELECT count(*) FROM church_checkins c WHERE c.event_id = e.id AND NOT public.church_my_person(c.member_id)) ELSE 0 END,
     'roster', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'name', m.full_name, 'func', x.func, 'thumb', f.thumb,
         'away', EXISTS (SELECT 1 FROM church_unavailable u WHERE u.member_id = m.id AND u.day = dy),
         'busy', (SELECT string_agg(DISTINCT d2.name, ', ') FROM church_scales s2 JOIN church_events e2 ON e2.id = s2.event_id JOIN church_departments d2 ON d2.id = s2.dept_id
@@ -725,6 +793,7 @@ BEGIN
   SELECT * INTO e FROM church_events WHERE id = p_event;
   -- líder também confirma quem serviu na escala dele num culto geral
   IF e.id IS NULL OR NOT (public.church_can_manage(e.dept_id) OR EXISTS (SELECT 1 FROM church_scales s WHERE s.event_id = p_event AND s.member_id = p_member AND public.church_can_manage(s.dept_id))) THEN RAISE EXCEPTION 'Sem permissão.'; END IF;
+  IF NOT public.church_my_person(p_member) THEN RAISE EXCEPTION 'Essa pessoa não é do seu departamento.'; END IF;
   IF e.starts_at > now() + interval '2 hours' THEN RAISE EXCEPTION 'A chamada abre no dia do evento.'; END IF;
   IF p_on THEN INSERT INTO church_checkins(event_id, member_id, method) VALUES (p_event, p_member, 'lideranca') ON CONFLICT DO NOTHING;
   ELSE DELETE FROM church_checkins WHERE event_id = p_event AND member_id = p_member; END IF;
@@ -908,7 +977,7 @@ DO $$ DECLARE r record; BEGIN
     IF r.n IN ('church_submit_ficha','church_submit_member_form','church_app_activate') THEN
       EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO anon, authenticated', r.f);
     ELSIF r.n NOT IN ('church_set_login','church_link_gvv','church_save_photo','church_form_approved','church_member_login_sync','church_event_json','church_gvv_of',
-                      'church_sees_event','church_sees_post','church_auto_tag','church_login_email','church_pass_error','church_img_ok') THEN
+                      'church_sees_event','church_sees_post','church_auto_tag','church_login_email','church_pass_error','church_img_ok','church_dept_sync','church_dept_fits','church_dept_daily','church_member_dept_sync','church_my_person') THEN
       EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO authenticated', r.f);
     END IF;
   END LOOP;
@@ -924,5 +993,6 @@ DO $$ DECLARE r record; BEGIN
   END LOOP;
 END $$;
 
+SELECT public.church_dept_sync();
 NOTIFY pgrst, 'reload schema';
 COMMIT;

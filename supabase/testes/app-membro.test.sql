@@ -81,7 +81,10 @@ SELECT pg_temp.ok((SELECT jsonb_array_length(church_mg_boot()->'departments')=1 
 SELECT pg_temp.err(format('SELECT church_mg_people(%L)',pg_temp.g('mid')),'líder não abre outro departamento');
 SELECT pg_temp.err($q$SELECT church_mg_event_save(jsonb_build_object('title','Culto falso','starts_at',now()))$q$,'líder não cria evento da igreja toda');
 SELECT pg_temp.err($q$SELECT church_mg_post_save('{"title":"Aviso falso"}')$q$,'líder não publica para a igreja toda');
-SELECT church_mg_person(pg_temp.g('mus'),(church_mg_search('BRUNO')->0->>'id')::uuid,'adicionar','Violão');
+SELECT pg_temp.ok(church_mg_search('BRUNO')='[]'::jsonb,'líder não acha quem não é do departamento dele');
+SELECT pg_temp.err(format('SELECT church_mg_person(%L,%L,''adicionar'')',pg_temp.g('mus'),pg_temp.g('bru')),'nem puxa pessoa de fora');
+RESET ROLE; INSERT INTO church_dept_members(dept_id,member_id,func) VALUES (pg_temp.g('mus'),pg_temp.g('bru'),'Violão'); SET LOCAL ROLE authenticated;
+SELECT pg_temp.ok(church_mg_search('BRUNO')->0->>'name'='Bruno Lima','depois que entrou, o líder acha');
 SELECT church_mg_scale(pg_temp.g('culto'),pg_temp.g('mus'),pg_temp.g('bru'),'Violão'); SELECT church_mg_scale(pg_temp.g('fut'),pg_temp.g('mus'),pg_temp.g('bru'),'Violão');
 SELECT pg_temp.ok((SELECT church_mg_event(pg_temp.g('culto'),pg_temp.g('mus'))->'event'->>'code' IS NULL),'líder não vê o código do culto geral');
 SELECT pg_temp.err(format('SELECT church_mg_presence(%L,%L,true)',pg_temp.g('culto'),pg_temp.g('ana')),'líder não dá presença de culto a quem não está na escala');

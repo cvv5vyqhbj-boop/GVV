@@ -91,3 +91,4 @@ button.ag-row:hover { background: var(--surface-2); }
   .ag-f .two { grid-template-columns: 1fr; }
 }
 .acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+.ag-dept { align-content: start; justify-content: start; }

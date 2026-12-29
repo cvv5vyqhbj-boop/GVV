@@ -32,7 +32,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, extensions AS $$
 DECLARE uid uuid; mail text := lower(btrim(coalesce(p_email,''))); pid uuid;
 BEGIN
   IF public.my_role() NOT IN ('super_admin','pastor') THEN RAISE EXCEPTION 'Só o ADM supremo cria acessos.'; END IF;
-  IF p_role NOT IN ('super_admin','pastor','coordenador','lider','membro','secretaria_igreja') THEN RAISE EXCEPTION 'Papel inválido.'; END IF;
+  IF p_role NOT IN ('super_admin','pastor','coordenador','lider','membro','secretaria_igreja','midia') THEN RAISE EXCEPTION 'Papel inválido.'; END IF;
   IF p_role = 'lider' AND p_network IS NULL THEN RAISE EXCEPTION 'Escolha a rede do supervisor.'; END IF;
   IF p_role = 'membro' AND p_candidate IS NULL THEN RAISE EXCEPTION 'Escolha o cadastro do líder de GVV.'; END IF;
   IF p_password IS NOT NULL AND char_length(p_password) < 6 THEN RAISE EXCEPTION 'A senha precisa ter pelo menos 6 caracteres.'; END IF;

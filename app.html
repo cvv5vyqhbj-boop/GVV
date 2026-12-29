@@ -40,9 +40,9 @@
   <!-- Supabase -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <!-- Gestão da igreja (compartilhada com o app do membro) -->
-  <link rel="stylesheet" href="/membro/ui.css?v=3" />
-  <script src="/membro/comum.js?v=3"></script>
-  <script src="/membro/gestao.js?v=3"></script>
+  <link rel="stylesheet" href="/membro/ui.css?v=4" />
+  <script src="/membro/comum.js?v=4"></script>
+  <script src="/membro/gestao.js?v=4"></script>
   <!-- Chart.js (gráficos de pizza/barra no dashboard) -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
   <!-- Leaflet + OpenStreetMap (mapa dos GVVs) -->
@@ -1417,7 +1417,7 @@
     Object.values(PERMISSIONS).forEach((modules) => modules.push("mapageral"));
     ["super_admin","pastor","secretaria","administrativo","coordenador","lider"].forEach((r) => PERMISSIONS[r]?.push("interessados"));
     ["super_admin","pastor","secretaria","administrativo","coordenador","lider"].forEach((r) => PERMISSIONS[r]?.push("cadastros"));
-    PERMISSIONS.super_admin.push("acessos"); PERMISSIONS.pastor.push("acessos");
+    PERMISSIONS.super_admin.push("acessos"); PERMISSIONS.pastor.push("acessos"); PERMISSIONS.midia.push("acessos"); // mídia só olha
     ["super_admin","pastor","secretaria","administrativo","coordenador","lider"].forEach((r) => PERMISSIONS[r]?.push("membrosgvv"));
     ["super_admin","pastor","secretaria","administrativo","coordenador","lider","membro"].forEach((r) => PERMISSIONS[r]?.push("calendario"));
     const CHURCH_MODS = ["fichas", "bancomembros", "radar", "igdeptos", "igeventos", "ignoticias"];
@@ -4665,6 +4665,7 @@
       { value: "lider", label: "Supervisor de rede (só GVV da rede)" },
       { value: "membro", label: "Líder de GVV (só o GVV dele)" },
       { value: "secretaria_igreja", label: "Secretaria (só membros da igreja)" },
+      { value: "midia", label: "Mídia (mídia + ver acessos)" },
     ];
     const GvvAccessView = ({ profile, data }) => {
       const toast = useToast();
@@ -4687,7 +4688,7 @@
         toast.success(msg); data.reload?.();
       };
       const roleLabel = (r) => GVV_ACCESS_ROLES.find((x) => x.value === r)?.label || ROLE_LABEL[r] || r;
-      const isAdm = ["super_admin", "pastor"].includes(profile.role);
+      const isAdm = ["super_admin", "pastor"].includes(profile.role), canEdit = profile.role === "super_admin"; // o banco só aceita mudança de papel do ADM geral
       const newPass = () => { const a = "abcdefghjkmnpqrstuvwxyz", n = "23456789"; let x = ""; for (let i = 0; i < 6; i++) x += a[Math.floor(Math.random() * a.length)]; for (let i = 0; i < 3; i++) x += n[Math.floor(Math.random() * n.length)]; return x[0].toUpperCase() + x.slice(1); };
       const [nf, setNf] = useState(null), [made, setMade] = useState(null);
       const nfSet = (k) => (e) => setNf((s) => ({ ...s, [k]: e.target ? e.target.value : e }));
@@ -4725,7 +4726,8 @@
           <div className="min-w-0 flex-1"><b>{p.name}</b><p>{p.email}</p></div>
           {p.active ? <>
             <span className="gvv-badge ok">{roleLabel(p.role)}{p.role === "lider" && p.gvv_network ? ` · ${GVV_ROSTER_CATS.find((c) => c.k === p.gvv_network)?.label}` : ""}</span>
-            {p.id !== profile.id && <>
+            {!canEdit && isAdm && p.id !== profile.id && !/@lider\./.test(p.email || "") && <Button variant="outline" size="sm" onClick={() => resetPass(p)} disabled={busy === p.id}>Senha</Button>}
+            {canEdit && p.id !== profile.id && <>
               {p.role === "membro" && candSelect(p.gvv_candidate_id, (v) => save(p, { gvv_candidate_id: v }, "Cadastro de líder ligado."))}
               {p.role === "lider" && <select className={inputCls + " !w-auto"} value={p.gvv_network || ""} onChange={(e) => save(p, { gvv_network: e.target.value || null }, "Rede atualizada.")} disabled={busy === p.id}>
                 <option value="">Escolha a rede…</option>
@@ -4738,7 +4740,7 @@
               {isAdm && !/@lider\./.test(p.email || "") && <Button variant="outline" size="sm" onClick={() => resetPass(p)} disabled={busy === p.id}>Senha</Button>}
               <Button variant="outline" size="sm" onClick={() => { if (confirm(`Bloquear o acesso de ${p.name}?`)) save(p, { active: false }, "Acesso bloqueado."); }} disabled={busy === p.id}>Bloquear</Button>
             </>}
-          </> : <>
+          </> : !canEdit ? <span className="gvv-badge">Esperando o ADM geral</span> : <>
             <select className={inputCls + " !w-auto"} value={pick[p.id] || "coordenador"} onChange={(e) => setPick((s) => ({ ...s, [p.id]: e.target.value }))}>
               {GVV_ACCESS_ROLES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
             </select>
