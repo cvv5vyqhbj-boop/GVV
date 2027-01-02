@@ -50,10 +50,12 @@
   /* Discipulado, cursos e pessoas para cuidar */
   const loadGrow = async () => {
     if (offline) return;
-    try { G = await rpc("church_app_grow"); } catch (e) { if (!G) G = { erro: A.errText(e) }; }
+    try { G = await rpc("church_app_crescer").catch((e) => { if (/schema cache|could not find|does not exist/i.test(e.message || "")) return rpc("church_app_grow"); throw e; }); } // banco ainda sem visitantes: usa a versão anterior
+    catch (e) { if (!G) G = { erro: A.errText(e) }; }
     if (H && !document.querySelector(".ag-ov")) { if (tab === "crescer" || tab === "inicio") draw(); else badge(); }
   };
-  const badge = () => { const b = $('nav.tabs [data-t="crescer"]'), n = G && G.tasks ? G.tasks.length : 0; if (b) { const o = b.querySelector(".dot"); o && o.remove(); if (n) b.insertAdjacentHTML("beforeend", `<span class="dot">${n}</span>`); } };
+  const careN = () => (G && G.tasks ? G.tasks.length + (G.visitors || []).length : 0);
+  const badge = () => { const b = $('nav.tabs [data-t="crescer"]'), n = careN(); if (b) { const o = b.querySelector(".dot"); o && o.remove(); if (n) b.insertAdjacentHTML("beforeend", `<span class="dot">${n}</span>`); } };
   /* Foto grande: só baixa quando a pessoa abre o perfil, e fica guardada no aparelho */
   const bigPhoto = async () => {
     const v = H.me.photo_at; if (!v || big.v === v) return;
@@ -76,7 +78,7 @@
         ${now.map((e) => e.checked ? html`<div class="now done"><h2>${e.title}</h2><p>Presença confirmada. Que bom ter você aqui!</p></div>` : html`<div class="now"><b>Acontecendo agora</b><h2>${e.title}</h2><p>${A.when(e.starts_at)}${e.place ? ` · ${e.place}` : ""}</p><button class="ag-b" data-a="check" data-id="${e.id}">${icon("check")} Fazer check-in</button></div>`)}
         ${ask.length > 0 && html`<h2 class="h">Você foi escalado</h2>${ask.map(scale)}`}
         ${!ask.length && (nserv || media[0]) && html`<h2 class="h">Sua próxima escala</h2>${nserv && (!media[0] || A.day(nserv.starts_at) <= media[0].events.event_date) ? scale(nserv) : mscale(media[0])}`}
-        ${G && G.tasks && G.tasks.length > 0 && html`<button class="cream ag-plain" style="display:block;width:100%;text-align:left;margin-top:14px" data-a="tab" data-t="crescer"><h2>${G.tasks.length === 1 ? "1 pessoa para cuidar" : `${G.tasks.length} pessoas para cuidar`}</h2><p>A igreja conta com você. Toque para ver quem é.</p></button>`}
+        ${careN() > 0 && html`<button class="cream ag-plain" style="display:block;width:100%;text-align:left;margin-top:14px" data-a="tab" data-t="crescer"><h2>${careN() === 1 ? "1 pessoa para cuidar" : `${careN()} pessoas para cuidar`}</h2><p>A igreja conta com você. Toque para ver quem é.</p></button>`}
         <h2 class="h">Próximos eventos <button data-a="tab" data-t="agenda">Ver agenda</button></h2><div class="card">${next.length ? next.map(ev) : html`<p class="empty">Nada marcado por enquanto.</p>`}</div>
         ${!g && html`<div class="card" style="margin-top:14px"><b style="font-size:18px">Você ainda não está num GVV</b><p class="ag-p" style="margin:4px 0 12px">GVV é o grupo que se reúne nas casas toda semana. Ache um perto de você.</p><a class="ag-b" href="https://gvvadveccuritiba.online/?p=mapa" target="_blank" rel="noopener">Ver GVVs no mapa</a></div>`}
         <h2 class="h">Notícias</h2>${H.posts.length ? H.posts.map(post) : html`<div class="card"><p class="empty">Nenhuma notícia ainda.</p></div>`}`; },
@@ -94,6 +96,7 @@
       const late = (t) => A.diff(t) > 0, pct = (c) => html`<span class="ag-bar"><i style="width:${c.n ? Math.round((c.d / c.n) * 100) : 0}%"></i></span>`;
       const course = (c) => html`<button class="ag-dept" style="--dc:${c.color}" data-a="course" data-id="${c.id}" ${{ __h: c.locked ? "disabled" : "" }}><b><i class="ag-dot"></i>${c.title}</b><small>${c.locked ? `Termine antes: ${c.requires_title}` : c.done_at ? "Concluído" : c.joined ? (c.d === c.n ? "Aguardando a liderança confirmar" : `${c.d} de ${c.n} aulas`) : [c.dept, c.n === 1 ? "1 aula" : `${c.n} aulas`].filter(Boolean).join(" · ")}</small>${c.joined && !c.done_at && pct(c)}</button>`;
       return html`<h1 class="hi">Crescer</h1>
+        ${G.visitors && G.visitors.length > 0 && html`<h2 class="h">Visitantes para acolher</h2>${A.visitCards(G.visitors, H.me.full_name)}`}
         ${G.tasks.length > 0 && html`<h2 class="h">Pessoas para cuidar</h2>${G.tasks.map((t) => html`<div class="card"><div style="display:flex;gap:12px;align-items:center">${A.avatar(t.name, t.thumb, 48)}<div style="flex:1;min-width:0"><b style="font-size:18px">${t.name}</b><br>${t.reason}<br><small style="color:${late(t.due) ? "#ff9aa6" : "var(--muted)"}">${late(t.due) ? "Passou do prazo: " : "Até "}${A.date(t.due)} · pedido por ${A.short(t.by)}</small></div></div><div class="acts" style="justify-content:flex-start;margin-top:12px">${t.mobile && html`<a class="ag-b lime sm" target="_blank" rel="noopener" href="${A.wa(t.mobile, `Olá, ${A.first(t.name)}! Paz! Aqui é ${A.first(H.me.full_name)}, da ADVEC Curitiba. Como você está?`)}">${icon("chat", 16)} WhatsApp</a><a class="ag-b ghost sm" href="tel:${A.digits(t.mobile)}">${icon("phone", 16)} Ligar</a>`}<button class="ag-b sm" data-a="cared" data-id="${t.id}" data-name="${t.name}">Já cuidei</button><button class="ag-b ghost sm" data-a="giveback" data-id="${t.id}">Não consigo</button></div></div>`)}`}
         ${G.disciples.length > 0 && html`<h2 class="h">Meus discípulos</h2><div class="card ag-list" style="padding:0">${G.disciples.map((p) => { const n = A.diff(p.last || p.started_on || A.today()); return html`<button class="ag-row" data-a="disc" data-id="${p.id}">${A.avatar(p.name, p.thumb, 46)}<span class="g"><b>${p.name}</b><small>${A.STAGES[p.stage][0]} · ${p.last ? `último encontro ${A.ago(p.last)}` : "nenhum encontro ainda"}</small></span>${p.status === "pausado" ? html`<span class="ag-chip wait">Pausado</span>` : n > 30 && html`<span class="ag-chip no">Marcar</span>`}${icon("next", 18)}</button>`; })}</div>`}
         <h2 class="h">Meu discipulado</h2>${!d ? html`<div class="card"><b style="font-size:18px">Quer alguém para caminhar com você?</b><p class="ag-p" style="margin:4px 0 12px">No discipulado, uma pessoa mais experiente se encontra com você, ora e estuda a Bíblia junto.</p><button class="ag-b lime" data-a="ask" data-v="1">Quero ser discipulado</button></div>`
@@ -114,7 +117,7 @@
   const TABS = [["inicio", "Início", "home"], ["agenda", "Agenda", "cal"], ["escalas", "Escalas", "list"], ["deptos", "Deptos", "users"], ["crescer", "Crescer", "grow"], ["perfil", "Perfil", "user"]];
   const draw = (top) => {
     const sub = tab === "gerir" || tab === "treinos"; if (sub && unmount && !top) return; if (unmount) { unmount(); unmount = null; }
-    document.body.className = "ag"; const wait = H.scales.filter((s) => s.status === "pendente").length, care = G && G.tasks ? G.tasks.length : 0, on = tab === "gerir" ? "deptos" : tab === "treinos" ? "crescer" : tab;
+    document.body.className = "ag"; const wait = H.scales.filter((s) => s.status === "pendente").length, care = careN(), on = tab === "gerir" ? "deptos" : tab === "treinos" ? "crescer" : tab;
     $("#app").innerHTML = String(html`<header class="top"><div><div class="brand">ADVEC <i>Curitiba</i></div><button class="me" data-a="tab" data-t="perfil" aria-label="Meu perfil">${A.avatar(H.me.full_name, H.me.photo, 40)}</button></div></header>${offline && html`<div class="off">Sem internet. Mostrando o que foi salvo.</div>`}<main class="${sub ? "wide" : ""}">${T[tab]()}</main>
       <nav class="tabs" aria-label="Menu"><div>${TABS.map(([k, l, i]) => html`<button data-a="tab" data-t="${k}" class="${on === k ? "on" : ""}" ${{ __h: on === k ? 'aria-current="page"' : "" }}>${icon(i, 23)}<span>${l}</span>${k === "escalas" && wait > 0 && html`<span class="dot">${wait}</span>`}${k === "crescer" && care > 0 && html`<span class="dot">${care}</span>`}</button>`)}</div></nav>`);
     if (tab === "gerir") unmount = A.gestao($("#gerir"), { sb }); if (tab === "treinos") unmount = A.cuidado($("#treinos"), { sb, view: "treinamento" }); if (tab === "perfil") bigPhoto(); if (top) scrollTo(0, 0);
@@ -127,12 +130,14 @@
     entrar: (d) => keepAuth(d, () => enter(d.cpf, d.password)),
     codigo: (d) => keepAuth(d, async () => { const r = await rpc("church_app_activate", { p_cpf: d.cpf, p_code: d.code, p_password: d.password }); if (!r.ok) throw new Error(r.error); await enter(d.cpf, d.password); }),
     forgot: () => A.modal("Esqueci a senha", html`<p class="ag-p">Peça um código novo à secretaria da igreja. Ela manda no seu WhatsApp. Depois toque em “Tenho um código” e crie outra senha.</p>`),
+    vDone: (d) => A.visitContact(rpc, G.visitors.find((v) => v.id === d.id), loadGrow), vPage: (d) => A.visitPage(rpc, d.id, { onChange: loadGrow, me: H.me.full_name }),
+    vBack: (d) => { const m = A.modal("Não consigo acolher", html`<form class="ag-f" data-f="go"><label class="fl">Motivo (opcional)<input class="ag-in" name="why" maxlength="200" placeholder="Ex.: estou viajando"></label><button class="ag-b" type="submit">Devolver para a equipe</button></form>`, { go: async (v) => { await rpc("church_app_visit_back", { p_id: d.id, p_why: v.why }); m.close(); A.toast("Devolvido. A equipe vai escolher outra pessoa."); await loadGrow(); } }); },
     growRetry: () => { G = null; draw(); return loadGrow(); },
     course: (d) => A.coursePage(rpc, d.id, { name: H.me.full_name, onChange: loadGrow }), disc: (d) => A.discPage(rpc, d.id, { onChange: loadGrow }),
     ask: async (d) => { await rpc("church_app_disc_ask", { p_on: !!d.v }); A.toast(d.v ? "Pedido enviado." : "Pedido cancelado."); await loadGrow(); },
     cared: (d) => A.careDone(rpc, { task: d.id, name: d.name, kind: "ligacao" }, loadGrow),
     giveback: (d) => { const m = A.modal("Não consigo cuidar", html`<form class="ag-f" data-f="go"><label class="fl">Motivo (opcional)<input class="ag-in" name="why" maxlength="200" placeholder="Ex.: estou viajando"></label><button class="ag-b" type="submit">Devolver para a liderança</button></form>`, { go: async (v) => { await rpc("church_care_task_back", { p_task: d.id, p_why: v.why }); m.close(); A.toast("Devolvido. A liderança vai escolher outra pessoa."); await loadGrow(); } }); },
-    help: () => { const m = A.modal("Como usar", html`<div class="aj"></div>`, {}, { wide: true }); A.ajuda(m.el.querySelector(".aj"), { roles: ["membro", ...(G && G.disciples && (G.disciples.length || G.tasks.length) ? ["discipulador"] : []), ...(leads() ? ["lider"] : [])], compact: true }); },
+    help: () => { const m = A.modal("Como usar", html`<div class="aj"></div>`, {}, { wide: true }); A.ajuda(m.el.querySelector(".aj"), { roles: ["membro", ...(G && G.disciples && (G.disciples.length || careN()) ? ["discipulador"] : []), ...(leads() ? ["lider"] : [])], compact: true }); },
     out: async () => { await leave(); mode = "entrar"; auth(); },
     yes: (d) => answer(d.id, true),
     no: (d) => { const m = A.modal("Não vou poder", html`<form class="ag-f" data-f="go"><label class="fl">Motivo (opcional)<input class="ag-in" name="why" maxlength="200" placeholder="Ex.: viagem, trabalho"></label><button class="ag-b" type="submit">Avisar a liderança</button></form>`, { go: async (v) => { await answer(d.id, false, v.why); m.close(); } }); },

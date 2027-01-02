@@ -65,7 +65,7 @@
     let b = document.querySelector(".ag-toasts"); if (!b) { b = document.createElement("div"); b.className = "ag-toasts"; b.setAttribute("role", "status"); document.body.appendChild(b); }
     const t = document.createElement("div"); t.className = "ag-toast" + (bad ? " bad" : ""); t.textContent = msg; b.appendChild(t); setTimeout(() => t.remove(), bad ? 5500 : 3200);
   };
-  A.errText = (e) => { const m = (e && e.message) || String(e || ""); return /fetch|network|load failed/i.test(m) ? "Sem internet agora. Tente de novo." : /schema cache|could not find the function/i.test(m) ? `Falta rodar no Supabase o arquivo ${/church_(care|disc|train|app_grow|app_disc|app_course|app_lesson|member_journey)/.test(m) ? "cuidado-2027-01-02.sql" : "app-membro-2026-12-28.sql"}.` : m || "Não deu certo. Tente de novo."; };
+  A.errText = (e) => { const m = (e && e.message) || String(e || ""); return /fetch|network|load failed/i.test(m) ? "Sem internet agora. Tente de novo." : /schema cache|could not find the function/i.test(m) ? `Falta rodar no Supabase o arquivo ${/church_(cross|visit|family|gvv_options|app_crescer|app_visit)|visita_enviar/.test(m) ? "cruzamento-visitantes-2027-01-02.sql" : /church_(care|disc|train|app_grow|app_disc|app_course|app_lesson|member_journey)/.test(m) ? "cuidado-2027-01-02.sql" : "app-membro-2026-12-28.sql"}.` : m || "Não deu certo. Tente de novo."; };
 
   /* Cliques e formulários: <button data-a="nome" data-id="..."> chama H.nome(dataset, elemento) */
   A.on = (root, H) => {

@@ -40,11 +40,12 @@
   <!-- Supabase -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <!-- Gestão da igreja (compartilhada com o app do membro) -->
-  <link rel="stylesheet" href="/membro/ui.css?v=7" />
-  <script src="/membro/comum.js?v=7"></script>
-  <script src="/membro/gestao.js?v=7"></script>
-  <script src="/membro/cuidado.js?v=7"></script>
-  <script src="/membro/ajuda.js?v=7"></script>
+  <link rel="stylesheet" href="/membro/ui.css?v=8" />
+  <script src="/membro/comum.js?v=8"></script>
+  <script src="/membro/gestao.js?v=8"></script>
+  <script src="/membro/cuidado.js?v=8"></script>
+  <script src="/membro/cruzar.js?v=8"></script>
+  <script src="/membro/ajuda.js?v=8"></script>
   <!-- Chart.js (gráficos de pizza/barra no dashboard) -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
   <!-- Leaflet + OpenStreetMap (mapa dos GVVs) -->
@@ -1424,7 +1425,7 @@
     PERMISSIONS.super_admin.push("acessos"); PERMISSIONS.pastor.push("acessos"); PERMISSIONS.midia.push("acessos"); // mídia só olha
     ["super_admin","pastor","secretaria","administrativo","coordenador","lider"].forEach((r) => PERMISSIONS[r]?.push("membrosgvv"));
     ["super_admin","pastor","secretaria","administrativo","coordenador","lider","membro"].forEach((r) => PERMISSIONS[r]?.push("calendario"));
-    const CHURCH_MODS = ["fichas", "bancomembros", "radar", "igdeptos", "igeventos", "ignoticias", "cuidar", "igdisc", "igtreino"];
+    const CHURCH_MODS = ["fichas", "bancomembros", "radar", "igdeptos", "igeventos", "ignoticias", "cuidar", "igdisc", "igtreino", "visitantes", "cruzar"];
     ["super_admin","pastor","secretaria","administrativo","coordenador","secretaria_igreja"].forEach((r) => PERMISSIONS[r]?.push(...CHURCH_MODS));
     // Secretaria da igreja: só o lado dos membros (nada de GVV)
     PERMISSIONS.secretaria_igreja = [...CHURCH_MODS];
@@ -14314,6 +14315,12 @@
       useEffect(() => window.Advec.cuidado(box.current, { sb: supabase, view }), [view]);
       return <div ref={box} />;
     };
+    /* Visitantes e cruzamento de dados (membro/cruzar.js) */
+    const ChurchCrossView = ({ view, me, onEdit }) => {
+      const box = useRef(null);
+      useEffect(() => window.Advec.cruzar(box.current, { sb: supabase, view, me, onEdit }), [view]);
+      return <div ref={box} />;
+    };
     /* Como usar (membro/ajuda.js) */
     const HelpView = ({ profile, onGo }) => {
       const box = useRef(null), staff = can(profile.role, "cuidar");
@@ -14443,9 +14450,12 @@
         setInfo(Object.fromEntries(data.people.map((p) => [p.id, p])));
       };
       const load = async () => {
-        const { data, error } = await supabase.from("church_members").select("*").order("full_name");
+        // o banco entrega no máximo 1.000 por vez: busca em páginas até acabar
+        let data = [], error = null;
+        for (let i = 0; ; i += 1000) { const r = await supabase.from("church_members").select("*").order("full_name").order("id").range(i, i + 999); error = r.error; if (error) break; data = data.concat(r.data || []); if ((r.data || []).length < 1000) break; }
         if (error) { toast.error(/church_members/.test(error.message) ? "Rode o arquivo supabase/membros-ficha-2026-12-21.sql no Supabase." : error.message); setRows([]); return; }
         setRows(data || []);
+        const id = sessionStorage.getItem("abrir-ficha"); if (id) { sessionStorage.removeItem("abrir-ficha"); const m = data.find((x) => x.id === id); if (m) setOpen(m); }
       };
       useEffect(() => { load(); loadInfo(); }, []);
       const qn = cmNorm(q.trim()), qd = q.replace(/\D/g, "");
@@ -14544,6 +14554,8 @@
       ]},
       { section: "Cuidado", area: "cuidado", items: [
         { key: "cuidar", label: "Acompanhamento", icon: IHeart },
+        { key: "visitantes", label: "Visitantes", icon: IUserPlus },
+        { key: "cruzar", label: "Cruzamento", icon: IFile },
         { key: "igdisc", label: "Discipulado", icon: IUsers },
         { key: "igtreino", label: "Treinamento", icon: IGrad },
       ]},
@@ -14564,7 +14576,7 @@
     const AREAS = [
       { key: "gvv", label: "Rede GVV", hint: "Grupos, mapa, interessados e calendário", icon: IHeart, bg: "#2B77E4", fg: "#fff" },
       { key: "membros", label: "Membros da igreja", hint: "Fichas, banco de membros, radar e notícias", icon: IBookOpen, bg: "#F9F4EB", fg: "#000" },
-      { key: "cuidado", label: "Cuidado", hint: "Quem precisa de atenção, discipulado e treinamento", icon: IHeart, bg: "#C1ED28", fg: "#000" },
+      { key: "cuidado", label: "Cuidado", hint: "Visitantes, acompanhamento, cruzamento de dados, discipulado e treinamento", icon: IHeart, bg: "#C1ED28", fg: "#000" },
       { key: "deptos", label: "Departamentos", hint: "Quem serve onde, líderes e pedidos", icon: IUsers, bg: "#2B77E4", fg: "#fff" },
       { key: "eventos", label: "Eventos e check-in", hint: "Agenda, escala dos cultos e presença por QR", icon: ICalendar, bg: "#C1ED28", fg: "#000" },
       { key: "midia", label: "Mídia", hint: "Escala da mídia, pedidos de arte e agenda", icon: ICamera, bg: "#2B77E4", fg: "#fff" },
@@ -14608,7 +14620,7 @@
     const modColor = (k) => MOD_COLOR[k] || "#2456a6";
     const PAGE_TITLES = {
       inicio: "Início", dashboard: "Visão geral", membros: "Membros", departamentos: "Departamentos",
-      lideranca: "Liderança", presenca: "Presença", escala: "Escala", acessos: "Acessos", calendario: "Calendário dos GVVs", membrosgvv: "Membros dos GVVs", fichas: "Fichas de membro", bancomembros: "Banco de membros", radar: "Radar da igreja", cuidar: "Acompanhamento", igdisc: "Discipulado", igtreino: "Treinamento", ajuda: "Como usar", igdeptos: "Departamentos", igeventos: "Eventos e check-in", ignoticias: "Notícias", cadastros: "Cadastros", celulas: "GVVs", mapageral: "Mapa · visão geral", interessados: "Interessados", kids: "Kids · Check-in", batismos: "Batismos",
+      lideranca: "Liderança", presenca: "Presença", escala: "Escala", acessos: "Acessos", calendario: "Calendário dos GVVs", membrosgvv: "Membros dos GVVs", fichas: "Fichas de membro", bancomembros: "Banco de membros", radar: "Radar da igreja", cuidar: "Acompanhamento", visitantes: "Visitantes", cruzar: "Cruzamento de dados", igdisc: "Discipulado", igtreino: "Treinamento", ajuda: "Como usar", igdeptos: "Departamentos", igeventos: "Eventos e check-in", ignoticias: "Notícias", cadastros: "Cadastros", celulas: "GVVs", mapageral: "Mapa · visão geral", interessados: "Interessados", kids: "Kids · Check-in", batismos: "Batismos",
       discipulado: "Discipulado", celula: "Meu GVV", meudepartamento: "Meu departamento",
       minhapresenca: "Minha presença", meusfilhos: "Meus filhos", meudiscipulado: "Meu discipulado",
       meusdados: "Meus dados", financas: "Finanças",
@@ -16772,6 +16784,8 @@
           case "bancomembros": return <ChurchMembersDbView />;
           case "radar": return <ChurchMgView key="radar" view="radar" />;
           case "cuidar": return <ChurchCareView key="cuidar" view="cuidar" />;
+          case "visitantes": return <ChurchCrossView key="visitantes" view="visitantes" me={profile.name} />;
+          case "cruzar": return <ChurchCrossView key="cruzar" view="cruzar" onEdit={(id) => { sessionStorage.setItem("abrir-ficha", id); go("bancomembros"); }} />;
           case "igdisc": return <ChurchCareView key="igdisc" view="discipulado" />;
           case "igtreino": return <ChurchCareView key="igtreino" view="treinamento" />;
           case "ajuda": return <HelpView profile={profile} onGo={go} />;

@@ -6,7 +6,7 @@
    • Supabase    → nunca cacheia (dado precisa ser fresco); offline vira erro
                    tratado pela fila do app.
 */
-const VERSION = "gvv-v37";
+const VERSION = "gvv-v38";
 const SHELL = `${VERSION}-shell`;
 const ASSETS = `${VERSION}-assets`;
 
@@ -69,7 +69,7 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;                 // POST/PATCH nunca passam por aqui
   const url = new URL(req.url);
 
-  if (url.origin === self.location.origin && /^\/(membro|midia|ajuda)(\/|$)/.test(url.pathname)) return; // app do membro tem service worker próprio
+  if (url.origin === self.location.origin && /^\/(membro|midia|ajuda|visita)(\/|$)/.test(url.pathname)) return; // app do membro tem service worker próprio
   if (isSupabase(url)) return;                      // dado sempre da rede
   if (isMapTile(url) || url.hostname === "tiles.openfreemap.org") return;                       // tiles: deixa o navegador cuidar
 

@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Seja bem-vindo · ADVEC Curitiba</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Primeira vez na ADVEC Curitiba? Conte para a gente em 30 segundos.">
+<meta name="theme-color" content="#05070c">
+<meta property="og:title" content="Primeira vez na ADVEC Curitiba?">
+<meta property="og:description" content="Conte para a gente em 30 segundos.">
+<meta property="og:image" content="https://cadastroadveccuritiba.site/og-cadastro.png">
+<link rel="icon" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Inter+Tight:wght@400;500;600;700&display=swap">
+<style>
+:root { color-scheme: dark; } * { box-sizing: border-box; }
+body { margin: 0; background: #05070c; color: #F9F4EB; font: 400 17px/1.5 "Inter Tight", system-ui, sans-serif; min-height: 100dvh; }
+main { max-width: 520px; margin: auto; padding: calc(26px + env(safe-area-inset-top)) 20px calc(40px + env(safe-area-inset-bottom)); }
+.brand { font: 400 20px/1 Anton, sans-serif; text-transform: uppercase; } .brand i { font-style: normal; color: #C1ED28; }
+h1 { font: 400 clamp(42px, 13vw, 60px)/1.12 Anton, sans-serif; text-transform: uppercase; margin: 26px 0 8px; } h1 i { font-style: normal; color: #C1ED28; }
+p { margin: 0 0 24px; color: #b9c2d0; }
+form { display: grid; gap: 20px; } label.f { display: grid; gap: 7px; font-weight: 600; } fieldset { border: 0; margin: 0; padding: 0; min-width: 0; } legend { font-weight: 600; padding: 0; margin-bottom: 8px; } small { color: #a9b3c3; font-weight: 400; font-size: 15px; }
+input[type=text], input[type=tel], textarea { width: 100%; min-height: 54px; padding: 12px 15px; border-radius: 12px; border: 1px solid #3a475c; background: #151c29; color: inherit; font: inherit; } textarea { min-height: 88px; resize: vertical; }
+.p { display: flex; flex-wrap: wrap; gap: 8px; } .p label { cursor: pointer; } .p input { position: absolute; opacity: 0; } .p span { display: grid; place-items: center; min-height: 46px; padding: 8px 16px; border-radius: 999px; border: 1px solid #3a475c; font-weight: 600; font-size: 16px; } .p input:checked + span { background: #2B77E4; border-color: #2B77E4; color: #fff; }
+.p input:focus-visible + span, input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px solid #8fbbff; outline-offset: 2px; }
+.ok { display: flex; gap: 12px; align-items: flex-start; font-size: 15.5px; line-height: 1.45; cursor: pointer; } .ok input { width: 24px; height: 24px; flex: none; accent-color: #2B77E4; }
+button { min-height: 58px; border: 0; border-radius: 14px; background: #C1ED28; color: #0a0f00; font: 700 19px "Inter Tight", sans-serif; cursor: pointer; } button:disabled { opacity: .6; }
+.err { background: #4a1119; color: #ffd9de; border-radius: 12px; padding: 12px 15px; font-weight: 600; margin: 0; } [hidden], .hp { display: none !important; }
+.end { padding-top: 12vh; } .end h1 { margin-top: 0; } .end a { display: grid; place-items: center; min-height: 54px; border-radius: 14px; border: 1px solid #3a475c; color: #F9F4EB; text-decoration: none; font-weight: 700; margin-top: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">ADVEC <i>Curitiba</i></div>
+  <div id="in">
+    <h1>Que bom ter <i>você aqui</i></h1><p>Preencha em 30 segundos. Alguém da igreja vai chamar você no WhatsApp.</p>
+    <form novalidate>
+      <label class="f">Seu nome<input type="text" name="name" autocomplete="name" maxlength="120" required></label>
+      <label class="f">WhatsApp<input type="tel" name="phone" autocomplete="tel-national" inputmode="tel" placeholder="(41) 90000-0000" required></label>
+      <fieldset><legend>Você é</legend><div class="p"><label><input type="radio" name="sex" value="feminino"><span>Mulher</span></label><label><input type="radio" name="sex" value="masculino"><span>Homem</span></label></div></fieldset>
+      <fieldset><legend>Sua idade</legend><div class="p"><label><input type="radio" name="age" value="menor"><span>Menos de 18</span></label><label><input type="radio" name="age" value="18-29"><span>18 a 29</span></label><label><input type="radio" name="age" value="30-44"><span>30 a 44</span></label><label><input type="radio" name="age" value="45-59"><span>45 a 59</span></label><label><input type="radio" name="age" value="60+"><span>60 ou mais</span></label></div></fieldset>
+      <label class="f" id="resp" hidden>Nome do pai, da mãe ou responsável<input type="text" name="guardian" maxlength="120"><small>No WhatsApp, coloque o número do responsável.</small></label>
+      <label class="f"><span>Seu bairro <small>(opcional)</small></span><input type="text" name="neighborhood" maxlength="80"></label>
+      <fieldset><legend>Como nos conheceu? <small>(opcional)</small></legend><div class="p"><label><input type="radio" name="how" value="convite"><span>Alguém convidou</span></label><label><input type="radio" name="how" value="instagram"><span>Instagram</span></label><label><input type="radio" name="how" value="youtube"><span>YouTube</span></label><label><input type="radio" name="how" value="google"><span>Google</span></label><label><input type="radio" name="how" value="perto"><span>Moro perto</span></label><label><input type="radio" name="how" value="evento"><span>Evento</span></label></div></fieldset>
+      <label class="f" id="quem" hidden>Quem convidou?<input type="text" name="invited_by" maxlength="120"></label>
+      <fieldset><legend>Podemos ajudar com algo? <small>(opcional)</small></legend><div class="p"><label><input type="checkbox" name="wants" value="gvv"><span>Conhecer um grupo perto de mim</span></label><label><input type="checkbox" name="wants" value="oracao"><span>Oração</span></label><label><input type="checkbox" name="wants" value="visita"><span>Uma visita</span></label><label><input type="checkbox" name="wants" value="batismo"><span>Batismo</span></label><label><input type="checkbox" name="wants" value="jesus"><span>Aceitei Jesus hoje</span></label></div></fieldset>
+      <label class="f" id="ora" hidden>Pelo que podemos orar?<textarea name="prayer" maxlength="600"></textarea><small>Só a equipe de acolhimento lê.</small></label>
+      <label class="hp">Site<input type="text" name="site" tabindex="-1" autocomplete="off"></label>
+      <label class="ok"><input type="checkbox" name="consent"><span>A ADVEC Curitiba pode guardar estes dados e falar comigo. Posso pedir para apagar quando quiser.</span></label>
+      <p class="err" role="alert" hidden></p>
+      <button type="submit">Enviar</button>
+    </form>
+  </div>
+  <div id="end" class="end" hidden tabindex="-1"><h1>Recebemos, <i></i></h1><p>Em até 48 horas alguém da nossa igreja chama você no WhatsApp. Volte sempre!</p><a href="https://gvvadveccuritiba.online/?p=mapa">Ver os grupos perto de mim</a><a href="/visita/">Preencher para outra pessoa</a></div>
+</main>
+<noscript>Ative o JavaScript para preencher.</noscript>
+<script>
+(() => {
+  const f = document.querySelector("form"), $ = (s) => document.querySelector(s), err = $(".err"), btn = f.querySelector("button"), val = (n) => (f.elements[n].value || "").trim();
+  const mask = (v) => { let d = v.replace(/\D/g, ""); if (d.length > 11 && d.startsWith("55")) d = d.slice(2); d = d.slice(0, 11); return d.length <= 2 ? (d ? "(" + d : "") : d.length <= 6 ? `(${d.slice(0, 2)}) ${d.slice(2)}` : d.length <= 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}` : `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`; };
+  const wants = () => [...f.querySelectorAll("[name=wants]:checked")].map((x) => x.value);
+  f.elements.phone.addEventListener("input", (e) => { e.target.value = mask(e.target.value); });
+  f.addEventListener("change", () => { $("#resp").hidden = val("age") !== "menor"; $("#quem").hidden = val("how") !== "convite"; $("#ora").hidden = !wants().includes("oracao"); });
+  const fail = (t, el) => { err.textContent = t; err.hidden = false; (el || err).scrollIntoView({ block: "center" }); el && el.focus({ preventScroll: true }); };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  f.addEventListener("submit", async (e) => {
+    e.preventDefault(); err.hidden = true; const E = f.elements;
+    if (val("name").length < 3) return fail("Escreva seu nome.", E.name);
+    if (!/^\d{10,11}$/.test(val("phone").replace(/\D/g, ""))) return fail("Confira o WhatsApp: DDD e número.", E.phone);
+    if (!val("sex")) return fail("Marque se você é homem ou mulher.", E.sex[0]);
+    if (!val("age")) return fail("Marque sua idade.", E.age[0]);
+    if (val("age") === "menor" && val("guardian").length < 3) return fail("Escreva o nome do responsável.", E.guardian);
+    if (!E.consent.checked) return fail("Marque que podemos falar com você.", E.consent);
+    const w = wants(), p = { name: val("name"), phone: val("phone"), sex: val("sex"), age: val("age"), guardian: val("age") === "menor" ? val("guardian") : "", neighborhood: val("neighborhood"), how: val("how"), invited_by: val("how") === "convite" ? val("invited_by") : "", wants: w, prayer: w.includes("oracao") ? val("prayer") : "", site: val("site"), consent: true };
+    btn.disabled = true; btn.textContent = "Enviando…"; let msg = "";
+    /* Culto cheio, internet fraca: tenta 4 vezes antes de desistir. Repetir não duplica a pessoa. */
+    for (let i = 0; i < 4; i++) {
+      try {
+        const k = "sb_publishable_bhywhFW2ArOtysW4hBTmgg_-uMC1Op_", c = new AbortController(), t = setTimeout(() => c.abort(), 15000);
+        const r = await fetch("https://ctchnsskqaouihvdjlhv.supabase.co/rest/v1/rpc/visita_enviar", { method: "POST", headers: { apikey: k, "Content-Type": "application/json" }, body: JSON.stringify({ p }), signal: c.signal }); clearTimeout(t);
+        if (r.ok) { $("#in").hidden = true; $("#end h1 i").textContent = p.name.split(" ")[0]; $("#end").hidden = false; scrollTo(0, 0); $("#end").focus(); return; }
+        const j = await r.json().catch(() => ({})); msg = j.code === "P0001" ? j.message : "";
+        if (msg) break; // dado para corrigir: não adianta repetir
+        if (r.status === 404) { msg = "Ficha ainda não ligada. Fale com a recepção."; break; }
+      } catch (_) {}
+      if (i < 3) await wait(900 * (i + 1) + Math.random() * 900);
+    }
+    btn.disabled = false; btn.textContent = "Enviar"; fail(msg || "Não consegui enviar. Confira a internet e toque em Enviar de novo.");
+  });
+})();
+</script>
+</body>
+</html>
