@@ -40,9 +40,11 @@
   <!-- Supabase -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <!-- Gestão da igreja (compartilhada com o app do membro) -->
-  <link rel="stylesheet" href="/membro/ui.css?v=6" />
-  <script src="/membro/comum.js?v=6"></script>
-  <script src="/membro/gestao.js?v=6"></script>
+  <link rel="stylesheet" href="/membro/ui.css?v=7" />
+  <script src="/membro/comum.js?v=7"></script>
+  <script src="/membro/gestao.js?v=7"></script>
+  <script src="/membro/cuidado.js?v=7"></script>
+  <script src="/membro/ajuda.js?v=7"></script>
   <!-- Chart.js (gráficos de pizza/barra no dashboard) -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
   <!-- Leaflet + OpenStreetMap (mapa dos GVVs) -->
@@ -1422,10 +1424,11 @@
     PERMISSIONS.super_admin.push("acessos"); PERMISSIONS.pastor.push("acessos"); PERMISSIONS.midia.push("acessos"); // mídia só olha
     ["super_admin","pastor","secretaria","administrativo","coordenador","lider"].forEach((r) => PERMISSIONS[r]?.push("membrosgvv"));
     ["super_admin","pastor","secretaria","administrativo","coordenador","lider","membro"].forEach((r) => PERMISSIONS[r]?.push("calendario"));
-    const CHURCH_MODS = ["fichas", "bancomembros", "radar", "igdeptos", "igeventos", "ignoticias"];
+    const CHURCH_MODS = ["fichas", "bancomembros", "radar", "igdeptos", "igeventos", "ignoticias", "cuidar", "igdisc", "igtreino"];
     ["super_admin","pastor","secretaria","administrativo","coordenador","secretaria_igreja"].forEach((r) => PERMISSIONS[r]?.push(...CHURCH_MODS));
     // Secretaria da igreja: só o lado dos membros (nada de GVV)
     PERMISSIONS.secretaria_igreja = [...CHURCH_MODS];
+    Object.values(PERMISSIONS).forEach((modules) => modules.push("ajuda"));
     const can = (role, mod) => (PERMISSIONS[role] || []).includes(mod);
     const isMember = (role) => role === "membro";
 
@@ -14305,6 +14308,18 @@
       useEffect(() => window.Advec.gestao(box.current, { sb: supabase, view }), [view]);
       return <div ref={box} />;
     };
+    /* Acompanhamento, discipulado e treinamento (membro/cuidado.js) */
+    const ChurchCareView = ({ view }) => {
+      const box = useRef(null);
+      useEffect(() => window.Advec.cuidado(box.current, { sb: supabase, view }), [view]);
+      return <div ref={box} />;
+    };
+    /* Como usar (membro/ajuda.js) */
+    const HelpView = ({ profile, onGo }) => {
+      const box = useRef(null), staff = can(profile.role, "cuidar");
+      useEffect(() => window.Advec.ajuda(box.current, { roles: staff ? undefined : ["gvv", "lider", "discipulador", "membro"], onGo, can: (k) => can(profile.role, k), share: true }), []);
+      return <div><p className="txt-muted mb-5">Passo a passo de cada tarefa. Copie o link e mande para quem vai usar: abre sem senha e não mostra dados de ninguém.</p><div ref={box} /></div>;
+    };
     /* Foto que veio com a ficha */
     const CmFormPhoto = ({ id }) => {
       const [x, setX] = useState(null);
@@ -14527,6 +14542,11 @@
         { key: "radar", label: "Radar da igreja", icon: IHeart },
         { key: "ignoticias", label: "Notícias", icon: IBell },
       ]},
+      { section: "Cuidado", area: "cuidado", items: [
+        { key: "cuidar", label: "Acompanhamento", icon: IHeart },
+        { key: "igdisc", label: "Discipulado", icon: IUsers },
+        { key: "igtreino", label: "Treinamento", icon: IGrad },
+      ]},
       { section: "Departamentos", area: "deptos", items: [
         { key: "igdeptos", label: "Departamentos", icon: IUsers },
       ]},
@@ -14544,15 +14564,16 @@
     const AREAS = [
       { key: "gvv", label: "Rede GVV", hint: "Grupos, mapa, interessados e calendário", icon: IHeart, bg: "#2B77E4", fg: "#fff" },
       { key: "membros", label: "Membros da igreja", hint: "Fichas, banco de membros, radar e notícias", icon: IBookOpen, bg: "#F9F4EB", fg: "#000" },
-      { key: "deptos", label: "Departamentos", hint: "Quem serve onde, líderes e pedidos", icon: IUsers, bg: "#C1ED28", fg: "#000" },
+      { key: "cuidado", label: "Cuidado", hint: "Quem precisa de atenção, discipulado e treinamento", icon: IHeart, bg: "#C1ED28", fg: "#000" },
+      { key: "deptos", label: "Departamentos", hint: "Quem serve onde, líderes e pedidos", icon: IUsers, bg: "#2B77E4", fg: "#fff" },
       { key: "eventos", label: "Eventos e check-in", hint: "Agenda, escala dos cultos e presença por QR", icon: ICalendar, bg: "#C1ED28", fg: "#000" },
       { key: "midia", label: "Mídia", hint: "Escala da mídia, pedidos de arte e agenda", icon: ICamera, bg: "#2B77E4", fg: "#fff" },
       { key: "adm", label: "Administração", hint: "Quem entra e o que cada um vê", icon: ILock, bg: "#F9F4EB", fg: "#000" },
     ];
     const areaOfView = (k) => (NAV_GROUPS.find((g) => g.items.some((n) => n.key === k)) || {}).area;
-    const AreaPicker = ({ profile, areas, pending, onPick, onLogout }) => (
+    const AreaPicker = ({ profile, areas, pending, onPick, onHelp, onLogout }) => (
       <div className="area-pick">
-        <header><GvvLogo size={34} /><b>ADVEC Curitiba</b><button type="button" onClick={onLogout}>Sair</button></header>
+        <header><GvvLogo size={34} /><b>ADVEC Curitiba</b><button type="button" onClick={onHelp}>Como usar</button><button type="button" style={{ marginLeft: 0 }} onClick={onLogout}>Sair</button></header>
         <h1>O que você quer ver?</h1>
         <p>Olá, {String(profile.name || "").split(" ")[0]}. Escolha uma área. Dá para trocar quando quiser.</p>
         <div className="area-grid">
@@ -14587,7 +14608,7 @@
     const modColor = (k) => MOD_COLOR[k] || "#2456a6";
     const PAGE_TITLES = {
       inicio: "Início", dashboard: "Visão geral", membros: "Membros", departamentos: "Departamentos",
-      lideranca: "Liderança", presenca: "Presença", escala: "Escala", acessos: "Acessos", calendario: "Calendário dos GVVs", membrosgvv: "Membros dos GVVs", fichas: "Fichas de membro", bancomembros: "Banco de membros", radar: "Radar da igreja", igdeptos: "Departamentos", igeventos: "Eventos e check-in", ignoticias: "Notícias", cadastros: "Cadastros", celulas: "GVVs", mapageral: "Mapa · visão geral", interessados: "Interessados", kids: "Kids · Check-in", batismos: "Batismos",
+      lideranca: "Liderança", presenca: "Presença", escala: "Escala", acessos: "Acessos", calendario: "Calendário dos GVVs", membrosgvv: "Membros dos GVVs", fichas: "Fichas de membro", bancomembros: "Banco de membros", radar: "Radar da igreja", cuidar: "Acompanhamento", igdisc: "Discipulado", igtreino: "Treinamento", ajuda: "Como usar", igdeptos: "Departamentos", igeventos: "Eventos e check-in", ignoticias: "Notícias", cadastros: "Cadastros", celulas: "GVVs", mapageral: "Mapa · visão geral", interessados: "Interessados", kids: "Kids · Check-in", batismos: "Batismos",
       discipulado: "Discipulado", celula: "Meu GVV", meudepartamento: "Meu departamento",
       minhapresenca: "Minha presença", meusfilhos: "Meus filhos", meudiscipulado: "Meu discipulado",
       meusdados: "Meus dados", financas: "Finanças",
@@ -16682,7 +16703,7 @@
           const q = new URLSearchParams(location.search);
           if (q.get("areas")) return null;
           const k = q.get("go") || decodeURIComponent((location.hash || "").slice(1));
-          return (can(profile.role, k) && areaOfView(k)) || null;
+          return (can(profile.role, k) && (k === "ajuda" ? (myAreas[0] || {}).key : areaOfView(k))) || null;
         } catch (e) { return null; }
       });
       const pickArea = (k) => {
@@ -16730,7 +16751,7 @@
 
       const go = (key, external) => {
         if (key === "midia" || external) { location.href = ARTES_URL; return; }
-        setView(key); if (areaOfView(key)) setArea(areaOfView(key)); setMobileOpen(false);
+        setView(key); if (areaOfView(key)) setArea(areaOfView(key)); else if (key === "ajuda" && !area) setArea((myAreas[0] || {}).key); setMobileOpen(false);
         document.querySelector("main")?.scrollTo({ top: 0 });
       };
 
@@ -16750,6 +16771,10 @@
           case "fichas": return <ChurchFormsView />;
           case "bancomembros": return <ChurchMembersDbView />;
           case "radar": return <ChurchMgView key="radar" view="radar" />;
+          case "cuidar": return <ChurchCareView key="cuidar" view="cuidar" />;
+          case "igdisc": return <ChurchCareView key="igdisc" view="discipulado" />;
+          case "igtreino": return <ChurchCareView key="igtreino" view="treinamento" />;
+          case "ajuda": return <HelpView profile={profile} onGo={go} />;
           case "igdeptos": return <ChurchMgView key="igdeptos" view="departamentos" />;
           case "igeventos": return <ChurchMgView key="igeventos" view="eventos" />;
           case "ignoticias": return <ChurchMgView key="ignoticias" view="noticias" />;
@@ -16820,7 +16845,7 @@
       const currentItem = allItems.find((n) => n.key === view);
       // Página vinda da URL que este papel não pode ver → volta para a inicial
       useEffect(() => { if (!can(profile.role, view) && !extraKeys.has(view) && view !== defaultView) setView(defaultView); }, [view]);
-      if (picking) return <AreaPicker profile={profile} areas={myAreas} pending={pendingForms} onPick={pickArea} onLogout={onLogout} />;
+      if (picking) return <AreaPicker profile={profile} areas={myAreas} pending={pendingForms} onPick={pickArea} onHelp={() => go("ajuda")} onLogout={onLogout} />;
 
       const BottomNav = () => (
         <nav className="bottom-nav">
@@ -16873,6 +16898,7 @@
             {myAreas.length > 1 && <button type="button" className="area-swap" onClick={() => setArea(null)}><IGrid4 className="w-[18px] h-[18px]" /> Trocar de área</button>}
             <Nav />
             <div className="px-3 py-3" style={{ borderTop: "1px solid var(--line)" }}>
+              <button type="button" onClick={() => go("ajuda")} className={`navitem w-full flex items-center gap-3 px-3 py-[9px] mb-1 rounded-md text-[14.5px] ${view === "ajuda" ? "active" : ""}`}><IBookOpen className="nav-ic w-[18px] h-[18px] flex-shrink-0" /> Como usar</button>
               <div className="flex items-center gap-2.5 px-2 py-1.5">
                 <Avatar name={profile.name} size={34} />
                 <div className="min-w-0 flex-1"><div className="text-[14px] txt-fg font-semibold truncate">{profile.name}</div><div className="text-[12px] txt-faint">{ROLE_LABEL[profile.role]}</div></div>

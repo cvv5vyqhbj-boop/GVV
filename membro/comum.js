@@ -19,6 +19,7 @@
     pin: "M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0zM12 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6", clock: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20M12 6v6l4 2",
     qr: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM20 14v7M14 20h3", back: "M15 18l-6-6 6-6", next: "M9 18l6-6-6-6", cam: "M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8",
     out: "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9", edit: "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z", trash: "M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6", star: "M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21 7 14.2 2 9.3l6.9-1z",
+    grow: "M12 21V11M12 11c0-4 3-7 8-7 0 5-3 8-8 7zM12 14c0-3-3-6-8-6 0 4 3 7 8 6z", book: "M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z", help: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4M12 17.5h.01", print: "M6 9V3h12v6M6 18H3v-7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v7h-3M6 14h12v7H6z",
     img: "M3 3h18v18H3zM8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3M21 15l-5-5L5 21", link: "M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7", phone: "M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3-8.7A2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z",
   };
   A.icon = (k, s = 20) => ({ __h: `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[k] || ""}"/></svg>` });
@@ -64,7 +65,7 @@
     let b = document.querySelector(".ag-toasts"); if (!b) { b = document.createElement("div"); b.className = "ag-toasts"; b.setAttribute("role", "status"); document.body.appendChild(b); }
     const t = document.createElement("div"); t.className = "ag-toast" + (bad ? " bad" : ""); t.textContent = msg; b.appendChild(t); setTimeout(() => t.remove(), bad ? 5500 : 3200);
   };
-  A.errText = (e) => { const m = (e && e.message) || String(e || ""); return /fetch|network|load failed/i.test(m) ? "Sem internet agora. Tente de novo." : /schema cache|could not find the function/i.test(m) ? "Falta rodar no Supabase o SQL app-membro-2026-12-28.sql." : m || "Não deu certo. Tente de novo."; };
+  A.errText = (e) => { const m = (e && e.message) || String(e || ""); return /fetch|network|load failed/i.test(m) ? "Sem internet agora. Tente de novo." : /schema cache|could not find the function/i.test(m) ? `Falta rodar no Supabase o arquivo ${/church_(care|disc|train|app_grow|app_disc|app_course|app_lesson|member_journey)/.test(m) ? "cuidado-2027-01-02.sql" : "app-membro-2026-12-28.sql"}.` : m || "Não deu certo. Tente de novo."; };
 
   /* Cliques e formulários: <button data-a="nome" data-id="..."> chama H.nome(dataset, elemento) */
   A.on = (root, H) => {

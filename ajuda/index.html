@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Como usar o sistema · ADVEC Curitiba</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Passo a passo do sistema da ADVEC Curitiba para secretaria, líderes, discipuladores e membros.">
+<meta name="theme-color" content="#05070c">
+<meta name="robots" content="noindex">
+<meta property="og:title" content="Como usar o sistema · ADVEC Curitiba">
+<meta property="og:description" content="Passo a passo para secretaria, líderes, discipuladores e membros.">
+<link rel="icon" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Inter+Tight:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="/membro/ui.css?v=7">
+<link rel="stylesheet" href="/membro/app.css?v=7">
+<style>
+main { max-width: 900px; padding-bottom: 60px; } .capa h1 { font-size: clamp(38px, 8vw, 66px); } .capa h1 i { font-style: normal; color: var(--lime); } .capa p { font-size: 18px; color: var(--muted); max-width: 56ch; margin: 10px 0 24px; }
+@media print {
+  :root { --bg:#fff; --surface:#fff; --surface-2:#f4f4f4; --surface-hi:#e9e9e9; --line:#ccc; --line-strong:#999; --fg:#000; --muted:#333; color-scheme: light; }
+  @page { margin: 14mm; } .aj-no, .top, .ag-toasts, .aj summary svg { display: none !important; } main { padding: 0; max-width: none; } .capa h1 i { color: #2B77E4; } body { background: #fff; }
+  .aj .ag-tabs button:not(.on) { display: none; } .aj details { border: 0; border-top: 1px solid #ccc; border-radius: 0; margin: 0; } .aj summary { min-height: 0; padding: 12px 0 8px; break-after: avoid; } .aj-b { padding: 0 0 12px; } .aj-g { break-after: avoid; margin-top: 22px; }
+  .aj-b li { break-inside: avoid; } .aj-b li::before, .aj .ag-tabs .on, .ag-note { -webkit-print-color-adjust: exact; print-color-adjust: exact; } .aj-b img { max-width: 120mm; max-height: 95mm; width: auto; break-inside: avoid; } .aj-b img.tall { max-width: none; }
+}
+</style>
+</head>
+<body class="ag">
+<header class="top"><div><div class="brand">ADVEC <i>Curitiba</i></div></div></header>
+<main><div class="capa"><h1>Como usar <i>o sistema</i></h1><p>Escolha quem você é. Toque no que quer fazer e siga os passos.</p></div><div id="aj"></div></main>
+<noscript>Ative o JavaScript para ver a ajuda.</noscript>
+<script src="/membro/comum.js?v=7"></script>
+<script src="/membro/ajuda.js?v=7"></script>
+<script>Advec.ajuda(document.getElementById("aj"), { role: new URLSearchParams(location.search).get("p"), share: true });</script>
+</body>
+</html>
